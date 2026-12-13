@@ -10,18 +10,21 @@ validateEnv();
 // Ensure Class Monitor account exists without seeding sample data
 seedMonitorOnly();
 
-// Connect to MongoDB
-connectDB();
+let server;
 
-// Start background cron jobs
-startQrExpiryJob();
-
-const PORT = ENV.PORT;
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[Backend Server] Operational on http://0.0.0.0:${PORT}`);
-  console.log(`[Backend Server] API root: http://0.0.0.0:${PORT}/api`);
-  console.log(`[Backend Server] Health probe: http://0.0.0.0:${PORT}/api/health`);
-});
+// Connect to MongoDB and wait for hydration before listening
+connectDB()
+  .catch((err) => {
+    console.warn('[Server] DB connection warning:', err.message);
+  })
+  .finally(() => {
+    const PORT = ENV.PORT;
+    server = app.listen(PORT, '0.0.0.0', () => {
+      console.log(`[Backend Server] Operational on http://0.0.0.0:${PORT}`);
+      console.log(`[Backend Server] API root: http://0.0.0.0:${PORT}/api`);
+      console.log(`[Backend Server] Health probe: http://0.0.0.0:${PORT}/api/health`);
+    });
+  });
 
 // Graceful Server Shutdown Handler
 function handleGracefulShutdown(signal) {

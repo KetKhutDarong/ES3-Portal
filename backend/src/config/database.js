@@ -78,6 +78,7 @@ export async function connectDB() {
       serverSelectionTimeoutMS: 8000,
       connectTimeoutMS: 8000,
     });
+    isConnected = true;
 
     const { db } = await import("./db.js");
     await db.hydrateFromMongo();
