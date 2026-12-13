@@ -1,18 +1,19 @@
-import dns from 'dns';
-import mongoose from 'mongoose';
-import { ENV } from './env.js';
+import dns from "dns";
+import mongoose from "mongoose";
+import { ENV } from "./env.js";
 
 let isConnected = false;
 let listenersAttached = false;
 
 async function isSrvReachable(mongoUri) {
-  if (!mongoUri || !mongoUri.startsWith('mongodb+srv://')) return true;
+  if (!mongoUri || !mongoUri.startsWith("mongodb+srv://")) return true;
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) return true;
   try {
-    const withoutScheme = mongoUri.slice('mongodb+srv://'.length);
-    const afterAuth = withoutScheme.includes('@')
-      ? withoutScheme.split('@').slice(1).join('@')
+    const withoutScheme = mongoUri.slice("mongodb+srv://".length);
+    const afterAuth = withoutScheme.includes("@")
+      ? withoutScheme.split("@").slice(1).join("@")
       : withoutScheme;
-    const host = afterAuth.split('/')[0].split('?')[0].trim();
+    const host = afterAuth.split("/")[0].split("?")[0].trim();
     if (!host) return false;
     await dns.promises.resolveSrv(`_mongodb._tcp.${host}`);
     return true;
@@ -23,41 +24,52 @@ async function isSrvReachable(mongoUri) {
 
 export async function connectDB() {
   if (isConnected) return;
-  if (ENV.NODE_ENV === 'test' || process.env.NODE_ENV === 'test') {
+  if (ENV.NODE_ENV === "test" || process.env.NODE_ENV === "test") {
     return;
   }
 
   const mongoUri = ENV.MONGODB_URI;
   if (!mongoUri) {
-    console.log('[Database] No MongoDB URI configured; running in Persistent Store Mode.');
+    console.log(
+      "[Database] No MongoDB URI configured; running in Persistent Store Mode.",
+    );
     return;
   }
 
   const reachable = await isSrvReachable(mongoUri);
   if (!reachable) {
-    console.log('[Database] MongoDB SRV host is unreachable; running in Persistent Store Mode.');
+    console.log(
+      "[Database] MongoDB SRV host is unreachable; running in Persistent Store Mode.",
+    );
     return;
   }
 
   try {
-    mongoose.set('strictQuery', true);
+    mongoose.set("strictQuery", true);
 
     if (!listenersAttached) {
       listenersAttached = true;
 
-      mongoose.connection.on('connected', () => {
+      mongoose.connection.on("connected", () => {
         isConnected = true;
-        console.log(`[Database] MongoDB connected successfully to ${mongoose.connection.name}`);
+        console.log(
+          `[Database] MongoDB connected successfully to ${mongoose.connection.name}`,
+        );
       });
 
-      mongoose.connection.on('error', (err) => {
+      mongoose.connection.on("error", (err) => {
         isConnected = false;
-        console.log('[Database] MongoDB unavailable; using Persistent Store Mode:', err.message);
+        console.log(
+          "[Database] MongoDB unavailable; using Persistent Store Mode:",
+          err.message,
+        );
       });
 
-      mongoose.connection.on('disconnected', () => {
+      mongoose.connection.on("disconnected", () => {
         isConnected = false;
-        console.log('[Database] MongoDB disconnected; using Persistent Store Mode');
+        console.log(
+          "[Database] MongoDB disconnected; using Persistent Store Mode",
+        );
       });
     }
 
@@ -67,16 +79,21 @@ export async function connectDB() {
       connectTimeoutMS: 8000,
     });
 
-    const { db } = await import('./db.js');
+    const { db } = await import("./db.js");
     await db.hydrateFromMongo();
   } catch (err) {
     isConnected = false;
-    if (err.message.includes('whitelist') || err.message.includes('Could not connect')) {
+    if (
+      err.message.includes("whitelist") ||
+      err.message.includes("Could not connect")
+    ) {
       console.log(
-        `[Database] MongoDB Atlas connection blocked by IP whitelist; running in Persistent Store Mode. To use Atlas, allow '0.0.0.0/0' in MongoDB Atlas > Network Access.`
+        `[Database] MongoDB Atlas connection blocked by IP whitelist; running in Persistent Store Mode. To use Atlas, allow '0.0.0.0/0' in MongoDB Atlas > Network Access.`,
       );
     } else {
-      console.log(`[Database] MongoDB unavailable (${err.message}); running in Persistent Store Mode.`);
+      console.log(
+        `[Database] MongoDB unavailable (${err.message}); running in Persistent Store Mode.`,
+      );
     }
   }
 }
@@ -85,7 +102,7 @@ export async function disconnectDB() {
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
     isConnected = false;
-    console.log('[Database] MongoDB connection closed');
+    console.log("[Database] MongoDB connection closed");
   }
 }
 
