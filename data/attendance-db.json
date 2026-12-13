@@ -355,17 +355,17 @@
       "activationTokenHash": null,
       "activationTokenExpires": null,
       "activationTokenExpiresAt": null,
-      "updatedAt": "2026-12-13T13:47:52.043Z",
+      "updatedAt": "2026-12-13T14:05:11.657Z",
       "emailVerified": true,
       "activatedAt": "2026-12-11T09:54:58.180Z",
       "invitationTokenHash": null,
       "invitationExpiresAt": null,
-      "failedLoginAttempts": 1,
+      "failedLoginAttempts": 0,
       "loginLockedUntil": null,
-      "resetTokenHash": "2d01617694a8629ab443c89ace01003beab3675e1c85607dedcb467d201134d8",
-      "resetPasswordTokenHash": "2d01617694a8629ab443c89ace01003beab3675e1c85607dedcb467d201134d8",
-      "resetTokenExpires": "2026-12-13T14:02:51.914Z",
-      "resetPasswordExpires": "2026-12-13T14:02:51.914Z"
+      "resetTokenHash": "e94d1e285640d0be5a2dedc71abb6809c8225b0dd7df262744963aad116f951e",
+      "resetPasswordTokenHash": "e94d1e285640d0be5a2dedc71abb6809c8225b0dd7df262744963aad116f951e",
+      "resetTokenExpires": "2026-12-13T14:20:11.646Z",
+      "resetPasswordExpires": "2026-12-13T14:20:11.646Z"
     },
     {
       "id": "usr-b20241657",
@@ -23781,6 +23781,16 @@
   ],
   "auditLogs": [
     {
+      "id": "audit-1797170714390",
+      "action": "STUDENT_PASSWORD_RESET_LINK_SENT",
+      "actorId": "usr-b20242253",
+      "targetStudentId": "usr-b20242253",
+      "previousStatus": "ACTIVE",
+      "newStatus": "ACTIVE",
+      "reason": "Password reset link dispatched to verified email ketkhutdarong@gmail.com",
+      "timestamp": "2026-12-13T14:05:14.390Z"
+    },
+    {
       "id": "audit-1797169687584",
       "action": "STUDENT_PASSWORD_RESET_LINK_SENT",
       "actorId": "usr-b20242253",
@@ -23984,9 +23994,9 @@
   "otps": [
     {
       "email": "ketkhutdarong@gmail.com",
-      "otp": "4ba9df1f4edf957230c2c1df58ab77e50acde55ca23e4bed4d6319864cd47da6",
+      "otp": "5bcff8aed0315197702b189fa96aebf8aafbe2ac47c099904d8c95dddc172aa9",
       "attempts": 0,
-      "expiresAt": 1797170571921
+      "expiresAt": 1797171611646
     }
   ],
   "bootstrapInitialized": true,
