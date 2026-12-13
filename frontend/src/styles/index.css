@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-deep-navy: #17324D;
+  --color-pro-blue: #356A9A;
+  --color-teal: #159A9C;
+  --color-bg-base: #F5F7FA;
+  --color-primary-text: #202B38;
+  --color-secondary-text: #64748B;
+  --color-border-line: #E2E8F0;
+  --color-status-success: #16845B;
+  --color-status-warning: #B7791F;
+  --color-status-danger: #C24141;
+}

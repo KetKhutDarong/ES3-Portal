@@ -1,0 +1,6 @@
+{
+  "name": "Student Attendance Management System",
+  "description": "Production Student Attendance Management System with dynamic QR codes, role-based access for Class Monitors and Students, audit logs, and export to Excel, PDF, and CSV.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
