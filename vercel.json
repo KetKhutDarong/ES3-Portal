@@ -1,13 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm install --legacy-peer-deps",
   "services": {
     "app": {
       "root": ".",
-      "framework": "vite"
+      "framework": "vite",
+      "installCommand": "npm install --legacy-peer-deps"
     },
     "backend": {
       "root": "backend",
       "framework": "express",
+      "installCommand": "npm install --legacy-peer-deps",
       "bindings": [
         {
           "type": "service",
