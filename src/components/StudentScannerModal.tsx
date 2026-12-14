@@ -1,24 +1,37 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { api, SessionItem } from '../services/api.js';
-import { useAuth } from '../context/AuthContext.js';
-import { Camera, KeyRound, X, AlertTriangle, Check } from 'lucide-react';
-import confetti from 'canvas-confetti';
-import { Html5Qrcode } from 'html5-qrcode';
-import { Button } from './common/Button.js';
-import { CheckinReceiptCard, CheckinReceiptData } from './CheckinReceiptCard.js';
-import { parseQrPayload, CheckinSource } from '../utils/qrPayload.js';
+import React, { useState, useEffect, useRef } from "react";
+import { api, SessionItem } from "../services/api.js";
+import { useAuth } from "../context/AuthContext.js";
+import {
+  Camera,
+  KeyRound,
+  X,
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+} from "lucide-react";
+import confetti from "canvas-confetti";
+import { Html5Qrcode } from "html5-qrcode";
+import { Button } from "./common/Button.js";
+import {
+  CheckinReceiptCard,
+  CheckinReceiptData,
+} from "./CheckinReceiptCard.js";
+import { parseQrPayload, CheckinSource } from "../utils/qrPayload.js";
 
 interface StudentScannerModalProps {
   onClose: () => void;
   onSuccess: () => void;
 }
 
-export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClose, onSuccess }) => {
+export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
+  onClose,
+  onSuccess,
+}) => {
   const { user, showToast, tr, language } = useAuth();
-  const [activeTab, setActiveTab] = useState<'camera' | 'code'>('camera');
+  const [activeTab, setActiveTab] = useState<"camera" | "code">("camera");
   const [activeSessions, setActiveSessions] = useState<SessionItem[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
-  const [secretCodeInput, setSecretCodeInput] = useState<string>('');
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+  const [secretCodeInput, setSecretCodeInput] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [pendingScan, setPendingScan] = useState<{
     sessionId: string;
@@ -27,10 +40,11 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
   } | null>(null);
 
   const [scanResult, setScanResult] = useState<CheckinReceiptData | null>(null);
+  const [showFullReceipt, setShowFullReceipt] = useState<boolean>(false);
 
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const qrRegionId = 'html5qr-code-full-region';
+  const qrRegionId = "html5qr-code-full-region";
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
 
   // Load active sessions
@@ -39,7 +53,9 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       .getSessions()
       .then((res) => {
         if (res.success) {
-          const actives = res.sessions.filter((s) => s.status === 'ACTIVE' && !s.isExpired);
+          const actives = res.sessions.filter(
+            (s) => s.status === "ACTIVE" && !s.isExpired,
+          );
           setActiveSessions(actives);
           if (actives.length > 0) {
             setSelectedSessionId(actives[0].id);
@@ -51,7 +67,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
 
   // Initialize camera scanner when camera tab is active
   useEffect(() => {
-    if (activeTab !== 'camera' || scanResult || pendingScan) {
+    if (activeTab !== "camera" || scanResult || pendingScan) {
       stopCamera();
       return;
     }
@@ -66,7 +82,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
         html5QrCodeRef.current = scanner;
 
         await scanner.start(
-          { facingMode: 'environment' },
+          { facingMode: "environment" },
           {
             fps: 10,
             qrbox: { width: 250, height: 250 },
@@ -78,16 +94,16 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
           },
           () => {
             // Ignore scan frame misses
-          }
+          },
         );
       } catch (err: any) {
         if (isMounted) {
           setCameraError(
             err.message ||
               tr(
-                'Unable to access camera. Please allow camera permissions or enter the 6-digit Secret Code manually.',
-                'មិនអាចបើកកាមេរ៉ាបានទេ។ សូមអនុញ្ញាតសិទ្ធិកាមេរ៉ា ឬបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់ដោយផ្ទាល់។'
-              )
+                "Unable to access camera. Please allow camera permissions or enter the 6-digit Secret Code manually.",
+                "មិនអាចបើកកាមេរ៉ាបានទេ។ សូមអនុញ្ញាតសិទ្ធិកាមេរ៉ា ឬបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់ដោយផ្ទាល់។",
+              ),
           );
         }
       }
@@ -110,7 +126,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
         }
         html5QrCodeRef.current.clear();
       } catch (err) {
-        console.warn('Error stopping scanner:', err);
+        console.warn("Error stopping scanner:", err);
       }
       html5QrCodeRef.current = null;
     }
@@ -122,21 +138,24 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       const parsed = parseQrPayload(text);
 
       if (!parsed || !parsed.sessionId) {
-        showToast(tr('Invalid QR Code format.', 'ទម្រង់កូដ QR មិនត្រឹមត្រូវ។'), 'error');
+        showToast(
+          tr("Invalid QR Code format.", "ទម្រង់កូដ QR មិនត្រឹមត្រូវ។"),
+          "error",
+        );
         return;
       }
 
-      if (parsed.embeddedCode) {
-        setSecretCodeInput(parsed.embeddedCode);
-      }
-
-      setPendingScan({
-        sessionId: parsed.sessionId,
-        qrSecret: parsed.qrSecret,
-        source: parsed.source || 'QR_SCAN',
-      });
+      await submitCheckIn(
+        parsed.sessionId,
+        parsed.qrSecret,
+        parsed.embeddedCode,
+        parsed.source || "QR_SCAN",
+      );
     } catch (err: any) {
-      showToast(err.message || tr('Verification failed.', 'ការផ្ទៀងផ្ទាត់បរាជ័យ។'), 'error');
+      showToast(
+        err.message || tr("Verification failed.", "ការផ្ទៀងផ្ទាត់បរាជ័យ។"),
+        "error",
+      );
     }
   };
 
@@ -148,7 +167,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       pendingScan.sessionId,
       pendingScan.qrSecret,
       secretCodeInput.trim() || undefined,
-      pendingScan.source || 'QR_SCAN'
+      pendingScan.source || "QR_SCAN",
     );
   };
 
@@ -156,20 +175,26 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
     sessionId: string,
     qrSecret?: string,
     secretCode?: string,
-    source: CheckinSource = 'QR_SCAN'
+    source: CheckinSource = "QR_SCAN",
   ) => {
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
       await stopCamera();
-      const res = await api.studentCheckin(sessionId, qrSecret, secretCode, source);
+      const res = await api.studentCheckin(
+        sessionId,
+        qrSecret,
+        secretCode,
+        source,
+      );
       if (res.success) {
         setScanResult({
-          receiptCode: res.receiptCode || `RCPT-${sessionId.slice(-8).toUpperCase()}`,
-          status: (res.record?.status as any) || 'PRESENT',
+          receiptCode:
+            res.receiptCode || `RCPT-${sessionId.slice(-8).toUpperCase()}`,
+          status: (res.record?.status as any) || "PRESENT",
           alreadyRecorded: res.alreadyRecorded,
           message: res.message,
-          studentName: displayName || tr('Student', 'និស្សិត'),
+          studentName: displayName || tr("Student", "និស្សិត"),
           studentId: user?.studentId,
           subjectCode: res.subjectCode,
           subjectName: res.subjectName,
@@ -192,8 +217,13 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
         }
       }
     } catch (err: any) {
-      setErrorMessage(err.message || tr('Check-in failed.', 'ការកត់វត្តមានបរាជ័យ។'));
-      showToast(err.message || tr('Check-in failed.', 'ការកត់វត្តមានបរាជ័យ។'), 'error');
+      setErrorMessage(
+        err.message || tr("Check-in failed.", "ការកត់វត្តមានបរាជ័យ។"),
+      );
+      showToast(
+        err.message || tr("Check-in failed.", "ការកត់វត្តមានបរាជ័យ។"),
+        "error",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -202,26 +232,44 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
   const handleManualCodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSessionId) {
-      showToast(tr('Please select an active session.', 'សូមជ្រើសរើសវេនសិក្សាដែលកំពុងបើក។'), 'error');
+      showToast(
+        tr(
+          "Please select an active session.",
+          "សូមជ្រើសរើសវេនសិក្សាដែលកំពុងបើក។",
+        ),
+        "error",
+      );
       return;
     }
     if (!secretCodeInput.trim()) {
-      showToast(tr('Please enter the 6-digit Secret Code.', 'សូមបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់។'), 'info');
+      showToast(
+        tr(
+          "Please enter the 6-digit Secret Code.",
+          "សូមបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់។",
+        ),
+        "info",
+      );
       return;
     }
     const session = activeSessions.find((s) => s.id === selectedSessionId);
-    submitCheckIn(selectedSessionId, session?.qrSecret, secretCodeInput.trim(), 'SECRET_CODE');
+    submitCheckIn(
+      selectedSessionId,
+      session?.qrSecret,
+      secretCodeInput.trim(),
+      "SECRET_CODE",
+    );
   };
 
   const resetScanner = () => {
     setPendingScan(null);
     setScanResult(null);
     setErrorMessage(null);
-    setSecretCodeInput('');
+    setSecretCodeInput("");
+    setShowFullReceipt(false);
   };
 
   const displayName =
-    language === 'km'
+    language === "km"
       ? user?.nameKhmer || user?.nameEnglish || user?.name
       : user?.nameEnglish || user?.name;
 
@@ -232,10 +280,13 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
         <div className="px-6 py-4 bg-[#07090D] text-[#F8FAFC] flex items-center justify-between border-b border-[#263247]">
           <div>
             <h3 className="text-base font-bold text-[#F8FAFC]">
-              {tr('Record Attendance', 'កត់ត្រាវត្តមាន')}
+              {tr("Record Attendance", "កត់ត្រាវត្តមាន")}
             </h3>
             <p className="text-xs text-[#94A3B8]">
-              {tr('Scan classroom QR and enter 6-digit Secret Code', 'ស្កេនកូដ QR ថ្នាក់រៀន និងបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់')}
+              {tr(
+                "Scan classroom QR and enter 6-digit Secret Code",
+                "ស្កេនកូដ QR ថ្នាក់រៀន និងបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់",
+              )}
             </p>
           </div>
           <button
@@ -251,37 +302,85 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
 
         {/* Success Screen */}
         {scanResult ? (
-          <div className="p-5">
-            <CheckinReceiptCard
-              receipt={scanResult}
-              primaryAction={
+          <div className="p-6">
+            {showFullReceipt ? (
+              <div className="space-y-4">
+                <CheckinReceiptCard receipt={scanResult} />
                 <Button
-                  variant="accent"
+                  variant="outline"
                   size="xs"
-                  onClick={() => {
-                    onSuccess();
-                    onClose();
-                  }}
+                  fullWidth
+                  onClick={() => setShowFullReceipt(false)}
                 >
-                  {tr('Done', 'រួចរាល់')}
+                  {tr("Hide Full Receipt", "លាក់បង្កាន់ដៃលម្អិត")}
                 </Button>
-              }
-            />
+              </div>
+            ) : (
+              <div className="bg-[#07090D] border border-[#263247] rounded-xl p-6 text-center space-y-4">
+                <div className="w-14 h-14 rounded-full bg-[#00C896]/15 border border-[#00C896]/30 flex items-center justify-center text-[#00C896] mx-auto">
+                  <CheckCircle2 className="w-7 h-7" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#F8FAFC]">
+                    {tr(
+                      "Attendance Recorded Successfully!",
+                      "បានកត់ត្រាវត្តមានដោយជោគជ័យ!",
+                    )}
+                  </h3>
+                  <p className="text-xs text-[#00C896] font-semibold mt-1">
+                    {scanResult.subjectCode
+                      ? `${scanResult.subjectCode} · `
+                      : ""}
+                    {scanResult.subjectName}
+                  </p>
+                  <p className="text-xs text-[#94A3B8] mt-1">
+                    {scanResult.message ||
+                      tr("Status: Present (Pr)", "ស្ថានភាព៖ មានវត្តមាន (Pr)")}
+                  </p>
+                </div>
+                <div className="pt-2 flex flex-col gap-2">
+                  <Button
+                    variant="accent"
+                    size="sm"
+                    fullWidth
+                    onClick={() => {
+                      onSuccess();
+                      onClose();
+                    }}
+                  >
+                    {tr("Done", "រួចរាល់")}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFullReceipt(true)}
+                    className="text-xs text-[#3B82F6] hover:underline pt-1 cursor-pointer"
+                  >
+                    {tr(
+                      "View full receipt details",
+                      "មើលព័ត៌មានបង្កាន់ដៃលម្អិត",
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         ) : pendingScan ? (
           /* QR Decoded -> Secret Code Confirmation */
-          <form onSubmit={handleConfirmCheckin} className="p-6 text-center flex flex-col items-center">
+          <form
+            onSubmit={handleConfirmCheckin}
+            className="p-6 text-center flex flex-col items-center"
+          >
             <div className="w-12 h-12 rounded-full bg-[#3B82F6]/15 border border-[#3B82F6]/30 flex items-center justify-center text-[#3B82F6] mb-3">
               <KeyRound className="w-6 h-6" />
             </div>
 
             <h4 className="text-base font-bold text-[#F8FAFC]">
-              {tr('Confirm Secret Code', 'បញ្ជាក់កូដសម្ងាត់')}
+              {tr("Confirm Secret Code", "បញ្ជាក់កូដសម្ងាត់")}
             </h4>
             <p className="text-xs text-[#94A3B8] mt-1">
               {tr(
-                'Enter the 6-digit Secret Code displayed on the monitor screen:',
-                'បញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់ដែលបង្ហាញលើអេក្រង់៖'
+                "Enter the 6-digit Secret Code displayed on the monitor screen:",
+                "បញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់ដែលបង្ហាញលើអេក្រង់៖",
               )}
             </p>
 
@@ -289,9 +388,11 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
               <input
                 type="text"
                 maxLength={6}
-                placeholder={tr('e.g. 849201', 'ឧ. 849201')}
+                placeholder={tr("e.g. 849201", "ឧ. 849201")}
                 value={secretCodeInput}
-                onChange={(e) => setSecretCodeInput(e.target.value.replace(/\s+/g, ''))}
+                onChange={(e) =>
+                  setSecretCodeInput(e.target.value.replace(/\s+/g, ""))
+                }
                 className="w-full text-center tracking-widest text-2xl font-mono font-bold bg-[#1E293B] border border-[#263247] rounded-xl px-4 py-3 text-[#00C896] placeholder-slate-600 focus:outline-none focus:border-[#3B82F6]"
                 required
                 autoFocus
@@ -311,7 +412,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                 isLoading={isSubmitting}
                 leftIcon={<Check className="w-4 h-4" />}
               >
-                {tr('Verify Attendance', 'ផ្ទៀងផ្ទាត់វត្តមាន')}
+                {tr("Verify Attendance", "ផ្ទៀងផ្ទាត់វត្តមាន")}
               </Button>
 
               <button
@@ -319,7 +420,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                 onClick={resetScanner}
                 className="text-xs text-[#94A3B8] hover:text-[#F8FAFC] underline pt-1 cursor-pointer"
               >
-                {tr('Rescan QR code', 'ស្កេនកូដ QR ឡើងវិញ')}
+                {tr("Rescan QR code", "ស្កេនកូដ QR ឡើងវិញ")}
               </button>
             </div>
           </form>
@@ -329,45 +430,52 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
             <div className="flex border-b border-[#263247] bg-[#07090D]">
               <button
                 onClick={() => {
-                  setActiveTab('camera');
+                  setActiveTab("camera");
                   resetScanner();
                 }}
                 className={`flex-1 py-3 px-3 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                  activeTab === 'camera'
-                    ? 'border-b-2 border-[#3B82F6] text-[#F8FAFC] bg-[#0D1424]'
-                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                  activeTab === "camera"
+                    ? "border-b-2 border-[#3B82F6] text-[#F8FAFC] bg-[#0D1424]"
+                    : "text-[#94A3B8] hover:text-[#F8FAFC]"
                 }`}
               >
                 <Camera className="w-4 h-4 text-[#3B82F6]" />
-                <span>{tr('Camera', 'កាមេរ៉ា')}</span>
+                <span>{tr("Camera", "កាមេរ៉ា")}</span>
               </button>
 
               <button
                 onClick={() => {
-                  setActiveTab('code');
+                  setActiveTab("code");
                   resetScanner();
                 }}
                 className={`flex-1 py-3 px-3 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                  activeTab === 'code'
-                    ? 'border-b-2 border-[#3B82F6] text-[#F8FAFC] bg-[#0D1424]'
-                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                  activeTab === "code"
+                    ? "border-b-2 border-[#3B82F6] text-[#F8FAFC] bg-[#0D1424]"
+                    : "text-[#94A3B8] hover:text-[#F8FAFC]"
                 }`}
               >
                 <KeyRound className="w-4 h-4 text-[#00C896]" />
-                <span>{tr('Secret Code', 'កូដសម្ងាត់')}</span>
+                <span>{tr("Secret Code", "កូដសម្ងាត់")}</span>
               </button>
             </div>
 
             <div className="p-6">
               {/* Tab 1: Camera */}
-              {activeTab === 'camera' && (
+              {activeTab === "camera" && (
                 <div>
                   {cameraError ? (
                     <div className="p-4 bg-rose-500/10 border border-rose-500/30 rounded-xl text-center space-y-2">
                       <AlertTriangle className="w-6 h-6 text-rose-400 mx-auto" />
                       <p className="text-xs text-rose-300">{cameraError}</p>
-                      <Button variant="outline" size="xs" onClick={() => setActiveTab('code')}>
-                        {tr('Use Secret Code Instead', 'ប្រើកូដសម្ងាត់ជំនួសវិញ')}
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setActiveTab("code")}
+                      >
+                        {tr(
+                          "Use Secret Code Instead",
+                          "ប្រើកូដសម្ងាត់ជំនួសវិញ",
+                        )}
                       </Button>
                     </div>
                   ) : (
@@ -376,7 +484,10 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                         <div id={qrRegionId} className="w-full h-full" />
                       </div>
                       <p className="text-xs text-[#94A3B8] mt-3">
-                        {tr('Point camera at the rotating screen QR code.', 'តម្រង់កាមេរ៉ាទៅកាន់កូដ QR ដែលកំពុងបង្ហាញលើអេក្រង់។')}
+                        {tr(
+                          "Point camera at the rotating screen QR code.",
+                          "តម្រង់កាមេរ៉ាទៅកាន់កូដ QR ដែលកំពុងបង្ហាញលើអេក្រង់។",
+                        )}
                       </p>
                     </div>
                   )}
@@ -384,11 +495,11 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
               )}
 
               {/* Tab 2: Secret Code */}
-              {activeTab === 'code' && (
+              {activeTab === "code" && (
                 <form onSubmit={handleManualCodeSubmit} className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
-                      {tr('Active Session', 'វេនសិក្សាកំពុងបើក')}
+                      {tr("Active Session", "វេនសិក្សាកំពុងបើក")}
                     </label>
                     <select
                       value={selectedSessionId}
@@ -397,7 +508,8 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                     >
                       {activeSessions.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.subjectCode} · {s.subjectName} ({s.room || tr('Hall', 'បន្ទប់')})
+                          {s.subjectCode} · {s.subjectName} (
+                          {s.room || tr("Hall", "បន្ទប់")})
                         </option>
                       ))}
                     </select>
@@ -405,14 +517,16 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
 
                   <div>
                     <label className="block text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
-                      {tr('6-Digit Secret Code', 'កូដសម្ងាត់ ៦ ខ្ទង់')}
+                      {tr("6-Digit Secret Code", "កូដសម្ងាត់ ៦ ខ្ទង់")}
                     </label>
                     <input
                       type="text"
                       maxLength={6}
-                      placeholder={tr('e.g. 948271', 'ឧ. 948271')}
+                      placeholder={tr("e.g. 948271", "ឧ. 948271")}
                       value={secretCodeInput}
-                      onChange={(e) => setSecretCodeInput(e.target.value.replace(/\s+/g, ''))}
+                      onChange={(e) =>
+                        setSecretCodeInput(e.target.value.replace(/\s+/g, ""))
+                      }
                       className="w-full text-center tracking-widest text-xl font-mono font-bold bg-[#1E293B] border border-[#263247] rounded-xl px-4 py-2.5 text-[#00C896] placeholder-slate-600 focus:outline-none focus:border-[#3B82F6]"
                       required
                     />
@@ -427,7 +541,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                     disabled={activeSessions.length === 0}
                     leftIcon={<Check className="w-4 h-4" />}
                   >
-                    {tr('Confirm Attendance', 'បញ្ជាក់វត្តមាន')}
+                    {tr("Confirm Attendance", "បញ្ជាក់វត្តមាន")}
                   </Button>
                 </form>
               )}

@@ -1511,7 +1511,7 @@
       "isActive": true
     },
     {
-      "isActive": false,
+      "isActive": true,
       "description": "No",
       "id": "sub-1797161169441",
       "code": "EC333",
@@ -1522,6 +1522,27 @@
       "schedule": "Sun · 06:28 - 10:00",
       "semesterId": "sem-2026-2027-1",
       "createdAt": "2026-12-13T11:26:09.441Z"
+    },
+    {
+      "isActive": true,
+      "description": "",
+      "id": "sub-1797186992481",
+      "code": "TEST",
+      "name": "Test",
+      "lecturer": "TEST",
+      "credits": 3,
+      "room": "Lab 402",
+      "schedule": "Mon · 01:30 - 08:00",
+      "periods": [
+        {
+          "period": "P1",
+          "startTime": "01:30",
+          "endTime": "08:00",
+          "room": "Lab 402"
+        }
+      ],
+      "semesterId": "sem-2026-2027-1",
+      "createdAt": "2026-12-13T18:36:32.481Z"
     }
   ],
   "enrollments": [
@@ -4068,9 +4089,454 @@
       "semesterId": "sem-2026-2027-1",
       "status": "ENROLLED",
       "enrolledAt": "2026-12-13T11:28:40.739Z"
+    },
+    {
+      "id": "enr-1797187105801-3282",
+      "studentId": "usr-b20241572",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-486",
+      "studentId": "usr-b20243222",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-8091",
+      "studentId": "usr-b20241302",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-4241",
+      "studentId": "usr-b20240277",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-7511",
+      "studentId": "usr-b20246443",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-5917",
+      "studentId": "usr-b20242335",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-318",
+      "studentId": "usr-b20235264",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-243",
+      "studentId": "usr-b20240472",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-5699",
+      "studentId": "usr-b20241509",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-5915",
+      "studentId": "usr-b20236144",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-5565",
+      "studentId": "usr-b20241513",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-3990",
+      "studentId": "usr-b20241512",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-2776",
+      "studentId": "usr-b20242253",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-3835",
+      "studentId": "usr-b20241657",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-4728",
+      "studentId": "usr-b20241458",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-381",
+      "studentId": "usr-b20230663",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-4825",
+      "studentId": "usr-b20241681",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105801-845",
+      "studentId": "usr-b20235953",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.801Z"
+    },
+    {
+      "id": "enr-1797187105802-2628",
+      "studentId": "usr-b20241193",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-7905",
+      "studentId": "usr-b20236438",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-138",
+      "studentId": "usr-b20241611",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-4965",
+      "studentId": "usr-b20241585",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-1777",
+      "studentId": "usr-b20242360",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-9192",
+      "studentId": "usr-b20236508",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-2333",
+      "studentId": "usr-b20235524",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-4932",
+      "studentId": "usr-b20234905",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-3745",
+      "studentId": "usr-b20243276",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-4024",
+      "studentId": "usr-b20240586",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-541",
+      "studentId": "usr-b20240962",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-3978",
+      "studentId": "usr-b20235859",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-5123",
+      "studentId": "usr-b20240098",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-1250",
+      "studentId": "usr-b20246326",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-7693",
+      "studentId": "usr-b20240853",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-2369",
+      "studentId": "usr-b20242046",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-228",
+      "studentId": "usr-b20245713",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-3385",
+      "studentId": "usr-b20234801",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-6260",
+      "studentId": "usr-b20234975",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-7318",
+      "studentId": "usr-b20232193",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-8565",
+      "studentId": "usr-b20241028",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-9406",
+      "studentId": "usr-b20235062",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-9931",
+      "studentId": "usr-b20240194",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-1543",
+      "studentId": "usr-b20241898",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-9776",
+      "studentId": "usr-b20241508",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-4379",
+      "studentId": "usr-b20241806",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-618",
+      "studentId": "usr-b20235615",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-4208",
+      "studentId": "usr-b20241040",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-4585",
+      "studentId": "usr-b20241762",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-1405",
+      "studentId": "usr-b20245388",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-6717",
+      "studentId": "usr-b20241366",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-9731",
+      "studentId": "usr-b20241219",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105802-6612",
+      "studentId": "usr-b20236046",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.802Z"
+    },
+    {
+      "id": "enr-1797187105804-4799",
+      "studentId": "usr-es3-052",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.804Z"
+    },
+    {
+      "id": "enr-1797187105804-5902",
+      "studentId": "usr-es3-053",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "status": "ENROLLED",
+      "enrolledAt": "2026-12-13T18:38:25.804Z"
     }
   ],
   "sessions": [
+    {
+      "id": "ses-1797187017523",
+      "subjectId": "sub-1797186992481",
+      "semesterId": "sem-2026-2027-1",
+      "sessionDate": "2026-12-14",
+      "startTime": "01:30",
+      "endTime": "08:00",
+      "checkinOpenTime": "01:30",
+      "checkinCloseTime": "08:00",
+      "room": "Lab 402",
+      "topic": "Test — Scheduled Lecture",
+      "lectureNumber": null,
+      "rotationIntervalSeconds": 45,
+      "status": "ACTIVE",
+      "qrSecret": "9aOOuTZ9Pv1HepyKNO73fzb1YaAzWDYt",
+      "secretCode": "465476",
+      "secretCodeHash": "3fb0dcade939dfbc1ed926e7620dd4f6ebfd89ca5b79854d15cc2a1ce60a2c18",
+      "qrExpiresAt": "2026-12-13T18:40:23.878Z",
+      "createdById": "usr-monitor-01",
+      "createdAt": "2026-12-13T18:36:57.523Z"
+    },
     {
       "id": "ses-1797162567434",
       "subjectId": "sub-1797161169441",
@@ -23777,6 +24243,16 @@
       "method": "QR_SCAN",
       "updatedAt": "2026-12-10T17:46:00.965059Z",
       "checkInTime": "2026-11-28T19:15:15.000Z"
+    },
+    {
+      "id": "rec-ses-1797187017523-usr-b20242253",
+      "sessionId": "ses-1797187017523",
+      "studentId": "usr-b20242253",
+      "status": "PRESENT",
+      "method": "DEEP_LINK",
+      "checkInTime": "2026-12-13T18:39:25.287Z",
+      "updatedAt": "2026-12-13T18:39:25.287Z",
+      "receiptCode": "RCPT-D4D222E1C5"
     }
   ],
   "auditLogs": [
