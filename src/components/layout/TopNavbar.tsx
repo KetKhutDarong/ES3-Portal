@@ -57,91 +57,95 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
 
   return (
     <header
-      className={`min-h-[3.5rem] bg-[#0D1424] border-b border-[#263247] px-4 sm:px-6 pt-[env(safe-area-inset-top)] flex items-center justify-between gap-4 sticky top-0 z-30 ${className}`}
+      className={`bg-[#0D1424] border-b border-[#263247] pt-[env(safe-area-inset-top)] sticky top-0 z-30 ${className}`}
     >
-      {/* Left: Mobile Toggle + Institutional Context Breadcrumb */}
-      <div className="flex items-center gap-3 min-w-0">
-        <button
-          type="button"
-          onClick={onOpenMobileMenu}
-          className="lg:hidden p-1.5 text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B] rounded-lg transition-colors cursor-pointer"
-          aria-label={tr("Open navigation menu", "បើកម៉ឺនុយ")}
-        >
-          <Menu className="w-5 h-5" />
-        </button>
+      <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
+        {/* Left: Mobile Toggle + Institutional Context Breadcrumb */}
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            className="lg:hidden p-1.5 text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B] rounded-lg transition-colors cursor-pointer"
+            aria-label={tr("Open navigation menu", "បើកម៉ឺនុយ")}
+          >
+            <Menu className="w-5 h-5" />
+          </button>
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#F8FAFC] tracking-tight truncate">
-            <span>{tabTitles[currentTab] || tr("ES3 Portal", "ផតថល ES3")}</span>
-          </div>
-          <div className="text-[11px] text-[#94A3B8] hidden sm:flex items-center gap-1.5 font-normal">
-            <span>
-              {tr(
-                "Semester 1 (Academic Year 2026–2027)",
-                "ឆមាសទី ១ (ឆ្នាំសិក្សា ២០២៦–២០២៧)",
-              )}
-            </span>
-            <span aria-hidden="true" className="text-slate-600">
-              ·
-            </span>
-            <span className="text-[#3B82F6] font-medium">
-              {tr(
-                "Faculty of Computer Science",
-                "មហាវិទ្យាល័យវិទ្យាសាស្ត្រកុំព្យូទ័រ",
-              )}
-            </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#F8FAFC] tracking-tight truncate">
+              <span>
+                {tabTitles[currentTab] || tr("ES3 Portal", "ផតថល ES3")}
+              </span>
+            </div>
+            <div className="text-[11px] text-[#94A3B8] hidden sm:flex items-center gap-1.5 font-normal">
+              <span>
+                {tr(
+                  "Semester 1 (Academic Year 2026–2027)",
+                  "ឆមាសទី ១ (ឆ្នាំសិក្សា ២០២៦–២០២៧)",
+                )}
+              </span>
+              <span aria-hidden="true" className="text-slate-600">
+                ·
+              </span>
+              <span className="text-[#3B82F6] font-medium">
+                {tr(
+                  "Faculty of Computer Science",
+                  "មហាវិទ្យាល័យវិទ្យាសាស្ត្រកុំព្យូទ័រ",
+                )}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Right: Institutional Controls & User Identity */}
-      <div className="flex items-center gap-2">
-        <PWAInstallButton compact />
+        {/* Right: Institutional Controls & User Identity */}
+        <div className="flex items-center gap-2">
+          <PWAInstallButton compact />
 
-        {/* Bilingual Selector (English / Khmer) */}
-        <button
-          type="button"
-          onClick={() => setLanguage(language === "en" ? "km" : "en")}
-          title={
-            language === "en"
-              ? "ប្តូរទៅភាសាខ្មែរ (Switch to Khmer)"
-              : "Switch to English"
-          }
-          aria-label={
-            language === "en"
-              ? "Switch language to Khmer"
-              : "Switch language to English"
-          }
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#1E293B]/80 hover:bg-[#1E293B] text-[#F8FAFC] border border-[#263247] hover:border-[#3B82F6]/50 text-xs transition-colors cursor-pointer select-none"
-        >
-          <Globe className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
-          <span
-            className={`font-semibold ${language === "en" ? "text-[#F8FAFC]" : "text-[#94A3B8]"}`}
+          {/* Bilingual Selector (English / Khmer) */}
+          <button
+            type="button"
+            onClick={() => setLanguage(language === "en" ? "km" : "en")}
+            title={
+              language === "en"
+                ? "ប្តូរទៅភាសាខ្មែរ (Switch to Khmer)"
+                : "Switch to English"
+            }
+            aria-label={
+              language === "en"
+                ? "Switch language to Khmer"
+                : "Switch language to English"
+            }
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#1E293B]/80 hover:bg-[#1E293B] text-[#F8FAFC] border border-[#263247] hover:border-[#3B82F6]/50 text-xs transition-colors cursor-pointer select-none"
           >
-            EN
-          </span>
-          <span className="text-slate-600">/</span>
-          <span
-            className={`font-semibold ${language === "km" ? "text-[#00C896]" : "text-[#94A3B8]"}`}
-          >
-            ភាសាខ្មែរ
-          </span>
-        </button>
+            <Globe className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
+            <span
+              className={`font-semibold ${language === "en" ? "text-[#F8FAFC]" : "text-[#94A3B8]"}`}
+            >
+              EN
+            </span>
+            <span className="text-slate-600">/</span>
+            <span
+              className={`font-semibold ${language === "km" ? "text-[#00C896]" : "text-[#94A3B8]"}`}
+            >
+              ភាសាខ្មែរ
+            </span>
+          </button>
 
-        {/* Academic Role Indicator */}
-        <div
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
-            isMonitor
-              ? "bg-[#1E293B] text-[#A78BFA] border-[#8B5CF6]/30"
-              : "bg-[#1E293B] text-[#60A5FA] border-[#3B82F6]/30"
-          }`}
-        >
-          <Shield className="w-3.5 h-3.5 shrink-0" />
-          <span>
-            {isMonitor
-              ? tr("Class Monitor", "ប្រធានថ្នាក់")
-              : tr("Student", "និស្សិត")}
-          </span>
+          {/* Academic Role Indicator */}
+          <div
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
+              isMonitor
+                ? "bg-[#1E293B] text-[#A78BFA] border-[#8B5CF6]/30"
+                : "bg-[#1E293B] text-[#60A5FA] border-[#3B82F6]/30"
+            }`}
+          >
+            <Shield className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {isMonitor
+                ? tr("Class Monitor", "ប្រធានថ្នាក់")
+                : tr("Student", "និស្សិត")}
+            </span>
+          </div>
         </div>
       </div>
     </header>

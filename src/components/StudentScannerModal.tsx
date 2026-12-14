@@ -85,7 +85,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
           { facingMode: "environment" },
           {
             fps: 10,
-            qrbox: { width: 250, height: 250 },
+            aspectRatio: 1.0,
           },
           (decodedText) => {
             if (isMounted) {

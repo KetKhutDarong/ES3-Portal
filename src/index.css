@@ -28,7 +28,7 @@
   --color-ink: #F8FAFC;
   --color-muted: #94A3B8;
   --color-line: #263247;
-  
+
   --color-success: #00C896;
   --color-warning: #F59E0B;
   --color-danger: #EF4444;
@@ -45,13 +45,16 @@ body {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: #07090D;
 }
+
 ::-webkit-scrollbar-thumb {
   background: #263247;
   border-radius: 4px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #3B82F6;
 }
@@ -60,4 +63,26 @@ body {
 :focus-visible {
   outline: 2px solid #3B82F6;
   outline-offset: 2px;
+}
+
+/* Full-bleed dark camera viewport without white corner brackets */
+#html5qr-code-full-region,
+#student-page-qr-region {
+  width: 100% !important;
+  height: 100% !important;
+  border: none !important;
+  background-color: #000000 !important;
+}
+
+#html5qr-code-full-region video,
+#student-page-qr-region video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  background-color: #000000 !important;
+}
+
+#html5qr-code-full-region #qr-shaded-region,
+#student-page-qr-region #qr-shaded-region {
+  display: none !important;
 }

@@ -118,7 +118,7 @@ export const StudentScannerView: React.FC = () => {
           { facingMode: "environment" },
           {
             fps: 10,
-            qrbox: { width: 260, height: 260 },
+            aspectRatio: 1.0,
           },
           (decodedText) => {
             if (isMounted) {
@@ -579,12 +579,6 @@ export const StudentScannerView: React.FC = () => {
                           {tr(
                             "Center the projector QR code in the viewport.",
                             "ដាក់កូដ QR ពីអេក្រង់ឱ្យចំកណ្តាលស៊ុម។",
-                          )}
-                        </p>
-                        <p className="text-[11px] text-[#94A3B8]/70 mt-0.5">
-                          {tr(
-                            "Tokens rotate continuously. You will confirm the 6-digit Secret Code next.",
-                            "កូដផ្លាស់ប្តូរជានិច្ច។ បន្ទាប់មកអ្នកនឹងបញ្ជាក់កូដសម្ងាត់ ៦ ខ្ទង់។",
                           )}
                         </p>
                       </div>
