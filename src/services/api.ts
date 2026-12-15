@@ -183,6 +183,7 @@ class ApiService {
     if (method !== "GET") return false;
     if (endpoint.startsWith("/api/auth/")) return false;
     if (endpoint.startsWith("/api/health")) return false;
+    if (endpoint.startsWith("/api/students")) return false;
     // Live session QR / detail endpoints should always hit the server
     if (/^\/api\/sessions\/[^/?]+/.test(endpoint)) return false;
     return true;
@@ -203,6 +204,7 @@ class ApiService {
     options: RequestInit = {},
   ): Promise<T> {
     const method = (options.method || "GET").toUpperCase();
+    const isGet = method === "GET";
     const cacheable = this.isCacheableGet(endpoint, method);
     const cacheKey = `${this.authToken || "anon"}:${endpoint}`;
 
@@ -211,12 +213,15 @@ class ApiService {
       if (cached && cached.expiresAt > Date.now()) {
         return cached.data as T;
       }
+    } else if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+      this.invalidateCache();
+    }
+
+    if (isGet) {
       const existing = this.inFlightGets.get(cacheKey);
       if (existing) {
         return existing as Promise<T>;
       }
-    } else if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
-      this.invalidateCache();
     }
 
     const fetchPromise = (async () => {
@@ -260,7 +265,7 @@ class ApiService {
       return normalized as T;
     })();
 
-    if (cacheable) {
+    if (isGet) {
       this.inFlightGets.set(cacheKey, fetchPromise);
       try {
         return await fetchPromise;

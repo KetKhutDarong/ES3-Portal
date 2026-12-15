@@ -223,7 +223,26 @@ test("Task 1-6 Verification: Student Account Default Status and Activation Reque
           "Token must be consumed to prevent reuse",
         );
 
-        // Step D: Student logs in with Student ID and password
+        // Step D: Verify Monitor directory immediately reflects ACTIVE status
+        const directoryRes = await fetch(
+          `${baseUrl}/students?search=${encodeURIComponent(testStudentId)}`,
+          {
+            headers: { Authorization: `Bearer ${monitorToken}` },
+          },
+        );
+        const directoryData = await directoryRes.json();
+        assert.strictEqual(directoryRes.status, 200);
+        const listed = (directoryData.students || []).find(
+          (s) => s.studentId === testStudentId,
+        );
+        assert.ok(listed, "Activated student must appear in Monitor directory");
+        assert.strictEqual(
+          listed.accountStatus,
+          "ACTIVE",
+          "Monitor directory must show ACTIVE immediately",
+        );
+
+        // Step E: Student logs in with Student ID and password
         const loginAttemptRes = await fetch(`${baseUrl}/auth/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },

@@ -27,6 +27,12 @@ try {
 class Database {
   constructor() {
     this._dirtyCollections = new Set();
+    this._dirtyUserIds = new Set();
+    this._deletedUserIds = new Set();
+    this._fullUsersSync = false;
+    this._mongoHasUsers = false;
+    this._lastHydratedAt = 0;
+    this._hydratePromise = null;
     this.data = this.load();
   }
 
@@ -127,7 +133,7 @@ class Database {
     return this.getInitialData();
   }
 
-  save(dirtyCollections = null) {
+  save(dirtyCollections = null, options = {}) {
     const allCollections = [
       "users",
       "semesters",
@@ -143,15 +149,21 @@ class Database {
     if (!dirtyCollections) {
       this.cleanAndDeduplicate(this.data);
       for (const c of allCollections) this._dirtyCollections.add(c);
+      this._fullUsersSync = true;
     } else {
       const targets = Array.isArray(dirtyCollections)
         ? dirtyCollections
         : [dirtyCollections];
       if (targets.includes("users")) {
         this.cleanAndDeduplicate({ ...this.data, users: this.data.users });
+        if (!options.userMutationOnly) {
+          this._fullUsersSync = true;
+        }
       }
       for (const c of targets) this._dirtyCollections.add(c);
     }
+
+    this._lastHydratedAt = Date.now();
 
     try {
       if (!fs.existsSync(DATA_DIR)) {
@@ -193,6 +205,36 @@ class Database {
     }
   }
 
+  async ensureFreshFromMongo(force = false) {
+    if (IS_TEST) return;
+    if (
+      !mongoose.connection ||
+      mongoose.connection.readyState !== 1 ||
+      !mongoose.connection.db
+    )
+      return;
+
+    if (this._mongoSyncChain) {
+      await this._mongoSyncChain;
+    }
+
+    const FRESHNESS_TTL_MS = 1500;
+    if (
+      !force &&
+      this._lastHydratedAt &&
+      Date.now() - this._lastHydratedAt < FRESHNESS_TTL_MS
+    ) {
+      return;
+    }
+
+    if (!this._hydratePromise) {
+      this._hydratePromise = this.hydrateFromMongo().finally(() => {
+        this._hydratePromise = null;
+      });
+    }
+    await this._hydratePromise;
+  }
+
   async syncAllToMongo() {
     if (IS_TEST) return;
     if (
@@ -217,21 +259,71 @@ class Database {
             "otps",
           ];
     this._dirtyCollections.clear();
+
+    const dirtyUserIds = Array.from(this._dirtyUserIds);
+    const deletedUserIds = Array.from(this._deletedUserIds);
+    const fullUsersSync = this._fullUsersSync;
+    this._dirtyUserIds.clear();
+    this._deletedUserIds.clear();
+    this._fullUsersSync = false;
+
     const db = mongoose.connection.db;
     try {
       await Promise.all(
         collections.map(async (collName) => {
           const rawItems = this.data[collName] || [];
           const coll = db.collection(collName);
+
+          // Atomic per-user upserts/deletes prevent concurrent serverless instances from overwriting each other's activations
+          if (
+            collName === "users" &&
+            !fullUsersSync &&
+            this._mongoHasUsers &&
+            (dirtyUserIds.length > 0 || deletedUserIds.length > 0)
+          ) {
+            const ops = [];
+            for (const uid of dirtyUserIds) {
+              const userObj = rawItems.find((u) => u.id === uid);
+              if (userObj) {
+                const { _id, ...cleanUser } = userObj;
+                ops.push({
+                  replaceOne: {
+                    filter: { id: uid },
+                    replacement: cleanUser,
+                    upsert: true,
+                  },
+                });
+              }
+            }
+            for (const uid of deletedUserIds) {
+              ops.push({
+                deleteOne: {
+                  filter: { id: uid },
+                },
+              });
+            }
+            if (ops.length > 0) {
+              await coll.bulkWrite(ops, { ordered: false });
+            }
+            return;
+          }
+
           await coll.deleteMany({});
           if (rawItems.length > 0) {
             const cleanItems = rawItems.map(({ _id, ...rest }) => rest);
             await coll.insertMany(cleanItems);
           }
+          if (collName === "users") {
+            this._mongoHasUsers = rawItems.length > 0;
+          }
         }),
       );
+      this._lastHydratedAt = Date.now();
     } catch (err) {
       for (const c of collections) this._dirtyCollections.add(c);
+      for (const uid of dirtyUserIds) this._dirtyUserIds.add(uid);
+      for (const uid of deletedUserIds) this._deletedUserIds.add(uid);
+      if (fullUsersSync) this._fullUsersSync = true;
       throw err;
     }
   }
@@ -258,21 +350,27 @@ class Database {
         "announcements",
         "otps",
       ];
-      let hasData = false;
+      const wasHydrated = this._lastHydratedAt > 0;
       const results = await Promise.all(
         collections.map(async (collName) => {
           const docs = await db.collection(collName).find({}).toArray();
           return { collName, docs };
         }),
       );
-      for (const { collName, docs } of results) {
-        if (docs.length > 0) {
-          hasData = true;
-          this.data[collName] = docs.map(({ _id, ...rest }) => rest);
-        }
-      }
+
+      const usersResult = results.find((r) => r.collName === "users");
+      const mongoHasUsers = Boolean(usersResult && usersResult.docs.length > 0);
+      this._mongoHasUsers = mongoHasUsers;
+
+      const hasData = results.some((r) => r.docs.length > 0);
       if (hasData) {
+        for (const { collName, docs } of results) {
+          if (mongoHasUsers || docs.length > 0) {
+            this.data[collName] = docs.map(({ _id, ...rest }) => rest);
+          }
+        }
         this.cleanAndDeduplicate(this.data);
+        this._lastHydratedAt = Date.now();
         try {
           fs.writeFileSync(
             DB_FILE,
@@ -280,9 +378,13 @@ class Database {
             "utf-8",
           );
         } catch (_) {}
-        console.log(
-          "[MongoDB Atlas] Hydrated state from MongoDB Atlas cluster.",
-        );
+        if (!wasHydrated) {
+          console.log(
+            "[MongoDB Atlas] Hydrated state from MongoDB Atlas cluster.",
+          );
+        }
+      } else {
+        this._lastHydratedAt = Date.now();
       }
     } catch (err) {
       console.warn("[MongoDB Atlas] Hydration warning:", err.message);
@@ -385,19 +487,22 @@ class Database {
   addUser(user) {
     const defaultStatus =
       user?.role === "STUDENT" ? "PENDING_ACTIVATION" : "ACTIVE";
-    this.data.users.push({
-      isActive: true,
-      accountStatus: defaultStatus,
-      ...user,
-    });
-    this.save("users");
+    const newUser = { isActive: true, accountStatus: defaultStatus, ...user };
+    this.data.users.push(newUser);
+    if (newUser.id) {
+      this._dirtyUserIds.add(newUser.id);
+      this._deletedUserIds.delete(newUser.id);
+    }
+    this.save("users", { userMutationOnly: true });
   }
 
   updateUser(id, updates) {
     const idx = this.data.users.findIndex((u) => u.id === id);
     if (idx !== -1) {
       this.data.users[idx] = { ...this.data.users[idx], ...updates };
-      this.save("users");
+      this._dirtyUserIds.add(id);
+      this._deletedUserIds.delete(id);
+      this.save("users", { userMutationOnly: true });
       return this.data.users[idx];
     }
     return null;
@@ -422,7 +527,9 @@ class Database {
     const idx = this.data.users.findIndex((u) => u.id === id);
     if (idx !== -1) {
       this.data.users.splice(idx, 1);
-      this.save(["users", "enrollments"]);
+      this._deletedUserIds.add(id);
+      this._dirtyUserIds.delete(id);
+      this.save(["users", "enrollments"], { userMutationOnly: true });
       return true;
     }
     return false;

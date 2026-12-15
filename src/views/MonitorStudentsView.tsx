@@ -18,6 +18,7 @@ import {
   Upload,
   Send,
   KeyRound,
+  RefreshCw,
 } from "lucide-react";
 import {
   PageHeader,
@@ -191,6 +192,27 @@ export const MonitorStudentsView: React.FC = () => {
     sortOrder,
   ]);
 
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        api.invalidateCache("/students");
+        fetchStudents();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [
+    currentPage,
+    pageSize,
+    debouncedSearch,
+    statusFilter,
+    majorFilter,
+    yearFilter,
+    sortBy,
+    sortOrder,
+  ]);
+
   const handleToggleSort = (field: string) => {
     if (sortBy === field) {
       setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
@@ -270,7 +292,22 @@ export const MonitorStudentsView: React.FC = () => {
           `បញ្ជីនិស្សិតដែលបានចុះឈ្មោះសរុប ${totalStudents} នាក់ · ឆ្នាំសិក្សា 2025-2026`,
         )}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                api.invalidateCache("/students");
+                fetchStudents();
+              }}
+              leftIcon={
+                <RefreshCw
+                  className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`}
+                />
+              }
+            >
+              {tr("Refresh", "ផ្ទុកឡើងវិញ")}
+            </Button>
             <Button
               variant="primary"
               size="sm"

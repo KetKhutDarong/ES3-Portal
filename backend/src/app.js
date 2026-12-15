@@ -14,7 +14,7 @@ import attendanceRoutes from "./routes/attendanceRoutes.js";
 import exportRoutes from "./routes/exportRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 import announcementRoutes from "./routes/announcementRoutes.js";
-import { connectDB } from "./config/database.js";
+import { connectDB, isDbConnected } from "./config/database.js";
 import { db } from "./config/db.js";
 
 const app = express();
@@ -56,10 +56,19 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 // 4. Safe Request Logging (Redacting passwords, secrets, and OTPs)
 app.use(logRequest);
 
-// 4.5. Ensure MongoDB is connected and hydrated on every API request, and flush writes before responding
+// 4.5. Ensure MongoDB is connected, fresh across serverless instances, and flushed before responding
 app.use("/api", async (req, res, next) => {
   try {
     await connectDB();
+    if (process.env.NODE_ENV !== "test" && isDbConnected()) {
+      const isMutation = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+      const isStatusCriticalRead =
+        req.path.startsWith("/students") ||
+        req.path.startsWith("/auth/") ||
+        req.path.startsWith("/attendance/overview") ||
+        req.path.startsWith("/sessions");
+      await db.ensureFreshFromMongo(isMutation || isStatusCriticalRead);
+    }
   } catch (err) {
     console.warn("[Database Middleware] Connection warning:", err.message);
   }
