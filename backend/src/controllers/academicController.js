@@ -1333,7 +1333,7 @@ export async function createStudent(req, res) {
     const hashedActivationToken = hashToken(rawActivationToken);
     const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48 hours
     const origin = resolvePublicAppUrl(req);
-    const activationLink = `${origin}/activate?token=${rawActivationToken}`;
+    const activationLink = `${origin}/?activate=1&token=${rawActivationToken}`;
 
     // 3. Construct student record with status PENDING_ACTIVATION
     const newStudent = {
@@ -1538,7 +1538,7 @@ export async function resendInvitation(req, res) {
     const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
 
     const origin = resolvePublicAppUrl(req);
-    const activationLink = `${origin}/activate?token=${rawInvitationToken}`;
+    const activationLink = `${origin}/?activate=1&token=${rawInvitationToken}`;
 
     let emailResult = { sent: false, simulated: false };
     let deliveryStatus = "SIMULATED";

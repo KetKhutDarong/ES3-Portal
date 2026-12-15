@@ -3,38 +3,38 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
-import { AuthProvider, useAuth } from './context/AuthContext.js';
-import { ToastProvider } from './components/common/Toast.js';
-import { AppLayout } from './components/layout/AppLayout.js';
-import { LoginView } from './views/LoginView.js';
-import { MonitorDashboardView } from './views/MonitorDashboardView.js';
-import { MonitorSessionsView } from './views/MonitorSessionsView.js';
-import { MonitorStudentsView } from './views/MonitorStudentsView.js';
-import { MonitorAcademicView } from './views/MonitorAcademicView.js';
-import { MonitorReportsView } from './views/MonitorReportsView.js';
-import { MonitorAuditLogsView } from './views/MonitorAuditLogsView.js';
-import { StudentDashboardView } from './views/StudentDashboardView.js';
-import { StudentTimetableView } from './views/StudentTimetableView.js';
-import { StudentScannerView } from './views/StudentScannerView.js';
-import { StudentHistoryView } from './views/StudentHistoryView.js';
-import { StudentProfileView } from './views/StudentProfileView.js';
-import { MonitorRequestsView } from './views/MonitorRequestsView.js';
-import { StudentRequestsView } from './views/StudentRequestsView.js';
-import { AnnouncementsView } from './views/AnnouncementsView.js';
-import { StudentScannerModal } from './components/StudentScannerModal.js';
-import { AccountActivationView } from './views/AccountActivationView.js';
-import { ResetPasswordView } from './views/ResetPasswordView.js';
-import { OfflineIndicator } from './components/PWAInstallButton.js';
+import React, { useState, useEffect } from "react";
+import { AuthProvider, useAuth } from "./context/AuthContext.js";
+import { ToastProvider } from "./components/common/Toast.js";
+import { AppLayout } from "./components/layout/AppLayout.js";
+import { LoginView } from "./views/LoginView.js";
+import { MonitorDashboardView } from "./views/MonitorDashboardView.js";
+import { MonitorSessionsView } from "./views/MonitorSessionsView.js";
+import { MonitorStudentsView } from "./views/MonitorStudentsView.js";
+import { MonitorAcademicView } from "./views/MonitorAcademicView.js";
+import { MonitorReportsView } from "./views/MonitorReportsView.js";
+import { MonitorAuditLogsView } from "./views/MonitorAuditLogsView.js";
+import { StudentDashboardView } from "./views/StudentDashboardView.js";
+import { StudentTimetableView } from "./views/StudentTimetableView.js";
+import { StudentScannerView } from "./views/StudentScannerView.js";
+import { StudentHistoryView } from "./views/StudentHistoryView.js";
+import { StudentProfileView } from "./views/StudentProfileView.js";
+import { MonitorRequestsView } from "./views/MonitorRequestsView.js";
+import { StudentRequestsView } from "./views/StudentRequestsView.js";
+import { AnnouncementsView } from "./views/AnnouncementsView.js";
+import { StudentScannerModal } from "./components/StudentScannerModal.js";
+import { AccountActivationView } from "./views/AccountActivationView.js";
+import { ResetPasswordView } from "./views/ResetPasswordView.js";
+import { OfflineIndicator } from "./components/PWAInstallButton.js";
 import {
   extractCheckinParamsFromUrl,
   getPendingCheckin,
   savePendingCheckin,
-} from './utils/qrPayload.js';
+} from "./utils/qrPayload.js";
 
 function MainApp() {
   const { user, isLoading, tr } = useAuth();
-  const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [currentTab, setCurrentTab] = useState<string>("dashboard");
   const [sessionContextId, setSessionContextId] = useState<string | null>(null);
   const [showGlobalScanner, setShowGlobalScanner] = useState<boolean>(false);
 
@@ -49,40 +49,47 @@ function MainApp() {
 
   // Once authenticated as a student with a queued QR check-in, jump directly to scanner confirmation
   useEffect(() => {
-    if (!isLoading && user && user.role === 'STUDENT' && getPendingCheckin()) {
-      setCurrentTab('scanner');
+    if (!isLoading && user && user.role === "STUDENT" && getPendingCheckin()) {
+      setCurrentTab("scanner");
     }
   }, [isLoading, user]);
 
   const [resetToken, setResetToken] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('resetToken') || (window.location.pathname.includes('reset-password') ? params.get('token') || '' : '');
-  });
-
-  const [isResettingPassword, setIsResettingPassword] = useState<boolean>(() => {
-    const params = new URLSearchParams(window.location.search);
     return (
-      window.location.pathname.includes('reset-password') ||
-      params.has('resetToken') ||
-      (params.has('token') && window.location.pathname.includes('reset'))
+      params.get("resetToken") ||
+      (window.location.pathname.includes("reset-password")
+        ? params.get("token") || ""
+        : "")
     );
   });
+
+  const [isResettingPassword, setIsResettingPassword] = useState<boolean>(
+    () => {
+      const params = new URLSearchParams(window.location.search);
+      return (
+        window.location.pathname.includes("reset-password") ||
+        params.has("resetToken") ||
+        (params.has("token") && window.location.pathname.includes("reset"))
+      );
+    },
+  );
 
   const [isActivating, setIsActivating] = useState<boolean>(() => {
     const params = new URLSearchParams(window.location.search);
     const isReset =
-      window.location.pathname.includes('reset-password') ||
-      params.has('resetToken') ||
-      (params.has('token') && window.location.pathname.includes('reset'));
+      window.location.pathname.includes("reset-password") ||
+      params.has("resetToken") ||
+      (params.has("token") && window.location.pathname.includes("reset"));
 
     if (isReset) return false;
 
     return (
-      window.location.pathname.includes('activate') ||
-      params.has('activate') ||
-      params.has('token') ||
-      params.has('activationToken') ||
-      params.has('invitationToken')
+      window.location.pathname.includes("activate") ||
+      params.has("activate") ||
+      params.has("token") ||
+      params.has("activationToken") ||
+      params.has("invitationToken")
     );
   });
 
@@ -92,7 +99,10 @@ function MainApp() {
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-3 border-slate-700 border-t-[#3B82F6] rounded-full animate-spin"></div>
           <p className="text-xs font-semibold text-[#94A3B8]">
-            {tr('Initializing Attendance System...', 'កំពុងផ្ទុកប្រព័ន្ធគ្រប់គ្រងវត្តមាន...')}
+            {tr(
+              "Initializing Attendance System...",
+              "កំពុងផ្ទុកប្រព័ន្ធគ្រប់គ្រងវត្តមាន...",
+            )}
           </p>
         </div>
       </div>
@@ -105,13 +115,13 @@ function MainApp() {
         token={resetToken}
         onComplete={() => {
           setIsResettingPassword(false);
-          setResetToken('');
-          window.history.replaceState({}, document.title, window.location.pathname);
+          setResetToken("");
+          window.history.replaceState({}, document.title, "/");
         }}
         onCancel={() => {
           setIsResettingPassword(false);
-          setResetToken('');
-          window.history.replaceState({}, document.title, window.location.pathname);
+          setResetToken("");
+          window.history.replaceState({}, document.title, "/");
         }}
       />
     );
@@ -122,11 +132,11 @@ function MainApp() {
       <AccountActivationView
         onActivated={() => {
           setIsActivating(false);
-          window.history.replaceState({}, document.title, window.location.pathname);
+          window.history.replaceState({}, document.title, "/");
         }}
         onCancel={() => {
           setIsActivating(false);
-          window.history.replaceState({}, document.title, window.location.pathname);
+          window.history.replaceState({}, document.title, "/");
         }}
       />
     );
@@ -144,7 +154,7 @@ function MainApp() {
     );
   }
 
-  const isMonitor = user.role === 'CLASS_MONITOR';
+  const isMonitor = user.role === "CLASS_MONITOR";
 
   const handleNavigate = (tab: string, contextId?: string) => {
     setCurrentTab(tab);
@@ -165,40 +175,40 @@ function MainApp() {
       {/* Class Monitor Views */}
       {isMonitor ? (
         <>
-          {currentTab === 'dashboard' && (
+          {currentTab === "dashboard" && (
             <MonitorDashboardView
               onNavigate={handleNavigate}
               onOpenCreateSession={() => {
-                setCurrentTab('sessions');
+                setCurrentTab("sessions");
               }}
             />
           )}
-          {currentTab === 'sessions' && (
+          {currentTab === "sessions" && (
             <MonitorSessionsView
               initialSessionId={sessionContextId}
               onClearInitialSession={() => setSessionContextId(null)}
             />
           )}
-          {currentTab === 'students' && <MonitorStudentsView />}
-          {currentTab === 'academic' && <MonitorAcademicView />}
-          {currentTab === 'requests' && <MonitorRequestsView />}
-          {currentTab === 'announcements' && <AnnouncementsView />}
-          {currentTab === 'reports' && <MonitorReportsView />}
-          {currentTab === 'audit-logs' && <MonitorAuditLogsView />}
-          {currentTab === 'profile' && <StudentProfileView />}
+          {currentTab === "students" && <MonitorStudentsView />}
+          {currentTab === "academic" && <MonitorAcademicView />}
+          {currentTab === "requests" && <MonitorRequestsView />}
+          {currentTab === "announcements" && <AnnouncementsView />}
+          {currentTab === "reports" && <MonitorReportsView />}
+          {currentTab === "audit-logs" && <MonitorAuditLogsView />}
+          {currentTab === "profile" && <StudentProfileView />}
         </>
       ) : (
         /* Student Views */
         <>
-          {currentTab === 'dashboard' && (
+          {currentTab === "dashboard" && (
             <StudentDashboardView onNavigate={(tab) => setCurrentTab(tab)} />
           )}
-          {currentTab === 'timetable' && <StudentTimetableView />}
-          {currentTab === 'scanner' && <StudentScannerView />}
-          {currentTab === 'requests' && <StudentRequestsView />}
-          {currentTab === 'announcements' && <AnnouncementsView />}
-          {currentTab === 'history' && <StudentHistoryView />}
-          {currentTab === 'profile' && <StudentProfileView />}
+          {currentTab === "timetable" && <StudentTimetableView />}
+          {currentTab === "scanner" && <StudentScannerView />}
+          {currentTab === "requests" && <StudentRequestsView />}
+          {currentTab === "announcements" && <AnnouncementsView />}
+          {currentTab === "history" && <StudentHistoryView />}
+          {currentTab === "profile" && <StudentProfileView />}
         </>
       )}
 
