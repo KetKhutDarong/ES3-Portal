@@ -53,8 +53,9 @@ export const StudentScannerView: React.FC = () => {
   const qrRegionId = "student-page-qr-region";
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
 
-  const fetchActiveSessions = async () => {
+  const fetchActiveSessions = async (forceRefresh = false) => {
     try {
+      if (forceRefresh) api.invalidateCache("/api/sessions");
       setIsLoadingSessions(true);
       const res = await api.getSessions();
       if (res.success) {
@@ -343,7 +344,7 @@ export const StudentScannerView: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
-            onClick={fetchActiveSessions}
+            onClick={() => fetchActiveSessions(true)}
             isLoading={isLoadingSessions}
             leftIcon={
               <RefreshCw

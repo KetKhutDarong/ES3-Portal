@@ -15,6 +15,7 @@ import exportRoutes from "./routes/exportRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 import announcementRoutes from "./routes/announcementRoutes.js";
 import { connectDB } from "./config/database.js";
+import { db } from "./config/db.js";
 
 const app = express();
 
@@ -55,13 +56,31 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 // 4. Safe Request Logging (Redacting passwords, secrets, and OTPs)
 app.use(logRequest);
 
-// 4.5. Ensure MongoDB is connected and hydrated on every API request (for Vercel serverless functions)
+// 4.5. Ensure MongoDB is connected and hydrated on every API request, and flush writes before responding
 app.use("/api", async (req, res, next) => {
   try {
     await connectDB();
   } catch (err) {
     console.warn("[Database Middleware] Connection warning:", err.message);
   }
+
+  if (
+    process.env.NODE_ENV !== "test" &&
+    !["GET", "HEAD", "OPTIONS"].includes(req.method)
+  ) {
+    const origJson = res.json.bind(res);
+    res.json = (body) => {
+      db.flush()
+        .catch(() => {})
+        .finally(() => {
+          if (!res.headersSent && !res.writableEnded) {
+            origJson(body);
+          }
+        });
+      return res;
+    };
+  }
+
   next();
 });
 

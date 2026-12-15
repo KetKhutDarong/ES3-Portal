@@ -69,12 +69,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     localStorage.setItem("sams_lang", lang);
   };
 
+  const persistCachedUser = (u: ApiUser | null) => {
+    try {
+      if (u) {
+        localStorage.setItem("sams_auth_user", JSON.stringify(u));
+      } else {
+        localStorage.removeItem("sams_auth_user");
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
   const login = (newToken: string, newUser: ApiUser) => {
     if (!newToken || !newUser) {
       console.warn("Attempted login with missing token or user payload");
       return;
     }
     localStorage.setItem("sams_auth_token", newToken);
+    persistCachedUser(newUser);
     api.setAuthToken(newToken);
     setToken(newToken);
     setUser(newUser);
@@ -98,6 +111,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       void api.logout().catch(() => {});
     }
     localStorage.removeItem("sams_auth_token");
+    persistCachedUser(null);
     api.setAuthToken(null);
     setToken(null);
     setUser(null);
@@ -108,14 +122,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const updateUser = (updatedUser: Partial<ApiUser>) => {
-    setUser((prev) =>
-      prev ? { ...prev, ...updatedUser } : (updatedUser as ApiUser),
-    );
+    setUser((prev) => {
+      const next = prev
+        ? { ...prev, ...updatedUser }
+        : (updatedUser as ApiUser);
+      persistCachedUser(next);
+      return next;
+    });
   };
 
   const refreshUser = async () => {
     if (!api.getAuthToken()) {
       setUser(null);
+      persistCachedUser(null);
       setIsLoading(false);
       return;
     }
@@ -124,6 +143,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       const fetchedUser = res.user || (res as any).data?.user;
       if (res.success && fetchedUser) {
         setUser(fetchedUser);
+        persistCachedUser(fetchedUser);
       }
     } catch (err: any) {
       console.warn("Failed to fetch user session:", err);
@@ -137,9 +157,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     const storedToken = localStorage.getItem("sams_auth_token");
+    const storedUserRaw = localStorage.getItem("sams_auth_user");
     if (storedToken) {
       api.setAuthToken(storedToken);
       setToken(storedToken);
+      if (storedUserRaw) {
+        try {
+          const parsedUser = JSON.parse(storedUserRaw) as ApiUser;
+          if (parsedUser && parsedUser.id) {
+            setUser(parsedUser);
+            setIsLoading(false);
+          }
+        } catch {
+          // Ignore malformed cache
+        }
+      }
     }
     refreshUser();
   }, []);

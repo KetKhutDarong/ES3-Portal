@@ -26,6 +26,7 @@ try {
 
 class Database {
   constructor() {
+    this._dirtyCollections = new Set();
     this.data = this.load();
   }
 
@@ -53,9 +54,7 @@ class Database {
     data.users = clean(data.users).map((u) => {
       let status = u.accountStatus;
       if (status === "INVITED") status = "PENDING_ACTIVATION";
-      if (u.role === "STUDENT" && u.passwordHash) {
-        status = "ACTIVE";
-      } else if (!status) {
+      if (!status) {
         if (u.isActive === false) {
           status = "DEACTIVATED";
         } else if (u.role === "STUDENT") {
@@ -128,39 +127,8 @@ class Database {
     return this.getInitialData();
   }
 
-  save() {
-    this.cleanAndDeduplicate(this.data);
-    try {
-      if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
-      }
-      fs.writeFileSync(DB_FILE, JSON.stringify(this.data, null, 2), "utf-8");
-    } catch (err) {
-      console.warn("Failed to write database file:", err.message);
-    }
-
-    // Persist to MongoDB Atlas if connected (serialized to avoid delete/insert races)
-    this._mongoSyncChain = (this._mongoSyncChain || Promise.resolve()).then(
-      () =>
-        this.syncAllToMongo().catch((err) => {
-          console.warn(
-            "[MongoDB Atlas Sync] Background sync warning:",
-            err.message,
-          );
-        }),
-    );
-  }
-
-  async syncAllToMongo() {
-    if (IS_TEST) return;
-    if (
-      !mongoose.connection ||
-      mongoose.connection.readyState !== 1 ||
-      !mongoose.connection.db
-    )
-      return;
-    const db = mongoose.connection.db;
-    const collections = [
+  save(dirtyCollections = null) {
+    const allCollections = [
       "users",
       "semesters",
       "subjects",
@@ -172,14 +140,99 @@ class Database {
       "announcements",
       "otps",
     ];
-    for (const collName of collections) {
-      const rawItems = this.data[collName] || [];
-      const coll = db.collection(collName);
-      await coll.deleteMany({});
-      if (rawItems.length > 0) {
-        const cleanItems = rawItems.map(({ _id, ...rest }) => rest);
-        await coll.insertMany(cleanItems);
+    if (!dirtyCollections) {
+      this.cleanAndDeduplicate(this.data);
+      for (const c of allCollections) this._dirtyCollections.add(c);
+    } else {
+      const targets = Array.isArray(dirtyCollections)
+        ? dirtyCollections
+        : [dirtyCollections];
+      if (targets.includes("users")) {
+        this.cleanAndDeduplicate({ ...this.data, users: this.data.users });
       }
+      for (const c of targets) this._dirtyCollections.add(c);
+    }
+
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(DB_FILE, JSON.stringify(this.data, null, 2), "utf-8");
+    } catch (err) {
+      console.warn("Failed to write database file:", err.message);
+    }
+
+    // Persist to MongoDB Atlas if connected (coalesced + serialized to avoid delete/insert races)
+    if (
+      !IS_TEST &&
+      mongoose.connection &&
+      mongoose.connection.readyState === 1
+    ) {
+      if (!this._syncScheduled) {
+        this._syncScheduled = true;
+        this._mongoSyncChain = (this._mongoSyncChain || Promise.resolve()).then(
+          async () => {
+            this._syncScheduled = false;
+            try {
+              await this.syncAllToMongo();
+            } catch (err) {
+              console.warn(
+                "[MongoDB Atlas Sync] Background sync warning:",
+                err.message,
+              );
+            }
+          },
+        );
+      }
+    }
+  }
+
+  async flush() {
+    if (this._mongoSyncChain) {
+      await this._mongoSyncChain;
+    }
+  }
+
+  async syncAllToMongo() {
+    if (IS_TEST) return;
+    if (
+      !mongoose.connection ||
+      mongoose.connection.readyState !== 1 ||
+      !mongoose.connection.db
+    )
+      return;
+    const collections =
+      this._dirtyCollections && this._dirtyCollections.size > 0
+        ? Array.from(this._dirtyCollections)
+        : [
+            "users",
+            "semesters",
+            "subjects",
+            "enrollments",
+            "sessions",
+            "attendanceRecords",
+            "auditLogs",
+            "leaveRequests",
+            "announcements",
+            "otps",
+          ];
+    this._dirtyCollections.clear();
+    const db = mongoose.connection.db;
+    try {
+      await Promise.all(
+        collections.map(async (collName) => {
+          const rawItems = this.data[collName] || [];
+          const coll = db.collection(collName);
+          await coll.deleteMany({});
+          if (rawItems.length > 0) {
+            const cleanItems = rawItems.map(({ _id, ...rest }) => rest);
+            await coll.insertMany(cleanItems);
+          }
+        }),
+      );
+    } catch (err) {
+      for (const c of collections) this._dirtyCollections.add(c);
+      throw err;
     }
   }
 
@@ -206,12 +259,15 @@ class Database {
         "otps",
       ];
       let hasData = false;
-      for (const collName of collections) {
-        const coll = db.collection(collName);
-        const count = await coll.countDocuments();
-        if (count > 0) {
+      const results = await Promise.all(
+        collections.map(async (collName) => {
+          const docs = await db.collection(collName).find({}).toArray();
+          return { collName, docs };
+        }),
+      );
+      for (const { collName, docs } of results) {
+        if (docs.length > 0) {
           hasData = true;
-          const docs = await coll.find({}).toArray();
           this.data[collName] = docs.map(({ _id, ...rest }) => rest);
         }
       }
@@ -334,14 +390,14 @@ class Database {
       accountStatus: defaultStatus,
       ...user,
     });
-    this.save();
+    this.save("users");
   }
 
   updateUser(id, updates) {
     const idx = this.data.users.findIndex((u) => u.id === id);
     if (idx !== -1) {
       this.data.users[idx] = { ...this.data.users[idx], ...updates };
-      this.save();
+      this.save("users");
       return this.data.users[idx];
     }
     return null;
@@ -366,7 +422,7 @@ class Database {
     const idx = this.data.users.findIndex((u) => u.id === id);
     if (idx !== -1) {
       this.data.users.splice(idx, 1);
-      this.save();
+      this.save(["users", "enrollments"]);
       return true;
     }
     return false;
@@ -374,7 +430,7 @@ class Database {
 
   // Semesters & Lifecycle
   getSemesters() {
-    return this.cleanAndDeduplicate(this.data).semesters;
+    return this.data.semesters || [];
   }
 
   findSemesterById(id) {
@@ -388,7 +444,7 @@ class Database {
     } else {
       this.data.semesters.push(sem);
     }
-    this.save();
+    this.save("semesters");
   }
 
   updateSemester(id, updates) {
@@ -406,7 +462,7 @@ class Database {
         );
       }
       this.data.semesters[idx] = { ...existing, ...updates };
-      this.save();
+      this.save("semesters");
       return this.data.semesters[idx];
     }
     return null;
@@ -425,7 +481,7 @@ class Database {
         s.isActive = false;
       }
     });
-    this.save();
+    this.save("semesters");
     return this.findSemesterById(id);
   }
 
@@ -434,7 +490,7 @@ class Database {
     if (!sem) throw new Error("Semester not found");
     sem.status = "COMPLETED";
     sem.isActive = false;
-    this.save();
+    this.save("semesters");
     return sem;
   }
 
@@ -460,7 +516,7 @@ class Database {
     const idx = this.data.semesters.findIndex((s) => s.id === id);
     if (idx !== -1) {
       this.data.semesters.splice(idx, 1);
-      this.save();
+      this.save("semesters");
       return true;
     }
     return false;
@@ -475,9 +531,9 @@ class Database {
     const sessions = this.data.sessions.filter(
       (s) => s.semesterId === semesterId,
     );
-    const sessionIds = sessions.map((s) => s.id);
+    const sessionIds = new Set(sessions.map((s) => s.id));
     const records = this.data.attendanceRecords.filter((r) =>
-      sessionIds.includes(r.sessionId),
+      sessionIds.has(r.sessionId),
     );
     const prCount = records.filter((r) => r.status === "PRESENT").length;
     const rate =
@@ -494,7 +550,7 @@ class Database {
 
   // Subjects & Archival / Deletion Protection
   getSubjects() {
-    return this.cleanAndDeduplicate(this.data).subjects;
+    return this.data.subjects || [];
   }
 
   findSubjectById(id) {
@@ -513,14 +569,14 @@ class Database {
     } else {
       this.data.subjects.push(item);
     }
-    this.save();
+    this.save("subjects");
   }
 
   updateSubject(id, updates) {
     const idx = this.data.subjects.findIndex((s) => s.id === id);
     if (idx !== -1) {
       this.data.subjects[idx] = { ...this.data.subjects[idx], ...updates };
-      this.save();
+      this.save("subjects");
       return this.data.subjects[idx];
     }
     return null;
@@ -530,7 +586,7 @@ class Database {
     const sub = this.findSubjectById(id);
     if (!sub) return null;
     sub.isActive = !sub.isActive;
-    this.save();
+    this.save("subjects");
     return sub;
   }
 
@@ -548,7 +604,7 @@ class Database {
     const idx = this.data.subjects.findIndex((s) => s.id === id);
     if (idx !== -1) {
       this.data.subjects.splice(idx, 1);
-      this.save();
+      this.save("subjects");
       return true;
     }
     return false;
@@ -610,7 +666,7 @@ class Database {
         enrolledResults.push(item);
       }
     });
-    this.save();
+    this.save("enrollments");
     return enrolledResults;
   }
 
@@ -625,7 +681,7 @@ class Database {
     if (item) {
       item.status = "DROPPED";
       item.updatedAt = new Date().toISOString();
-      this.save();
+      this.save("enrollments");
       return true;
     }
     return false;
@@ -633,7 +689,7 @@ class Database {
 
   // Sessions
   getSessions() {
-    return this.cleanAndDeduplicate(this.data).sessions;
+    return this.data.sessions || [];
   }
 
   findSessionById(id) {
@@ -649,14 +705,14 @@ class Database {
     } else {
       this.data.sessions.unshift(session);
     }
-    this.save();
+    this.save("sessions");
   }
 
   updateSession(id, updates) {
     const idx = this.data.sessions.findIndex((s) => s.id === id);
     if (idx !== -1) {
       this.data.sessions[idx] = { ...this.data.sessions[idx], ...updates };
-      this.save();
+      this.save("sessions");
       return this.data.sessions[idx];
     }
     return null;
@@ -672,7 +728,7 @@ class Database {
     const idx = this.data.sessions.findIndex((s) => s.id === id);
     if (idx !== -1) {
       this.data.sessions.splice(idx, 1);
-      this.save();
+      this.save(["sessions", "attendanceRecords"]);
       return true;
     }
     return false;
@@ -707,7 +763,7 @@ class Database {
     } else {
       this.data.attendanceRecords.push(record);
     }
-    this.save();
+    this.save("attendanceRecords");
   }
 
   // Audit Logs
@@ -717,7 +773,7 @@ class Database {
 
   addAuditLog(log) {
     this.data.auditLogs.unshift(log);
-    this.save();
+    this.save("auditLogs");
   }
 
   // Leave / Permission & Excuse Requests
@@ -733,7 +789,7 @@ class Database {
   addLeaveRequest(request) {
     if (!Array.isArray(this.data.leaveRequests)) this.data.leaveRequests = [];
     this.data.leaveRequests.unshift(request);
-    this.save();
+    this.save("leaveRequests");
     return request;
   }
 
@@ -742,7 +798,7 @@ class Database {
     const idx = list.findIndex((r) => r.id === id);
     if (idx !== -1) {
       list[idx] = { ...list[idx], ...updates };
-      this.save();
+      this.save("leaveRequests");
       return list[idx];
     }
     return null;
@@ -753,7 +809,7 @@ class Database {
     const idx = list.findIndex((r) => r.id === id);
     if (idx !== -1) {
       list.splice(idx, 1);
-      this.save();
+      this.save("leaveRequests");
       return true;
     }
     return false;
@@ -772,7 +828,7 @@ class Database {
   addAnnouncement(announcement) {
     if (!Array.isArray(this.data.announcements)) this.data.announcements = [];
     this.data.announcements.unshift(announcement);
-    this.save();
+    this.save("announcements");
     return announcement;
   }
 
@@ -781,7 +837,7 @@ class Database {
     const idx = list.findIndex((a) => a.id === id);
     if (idx !== -1) {
       list[idx] = { ...list[idx], ...updates };
-      this.save();
+      this.save("announcements");
       return list[idx];
     }
     return null;
@@ -792,7 +848,7 @@ class Database {
     const idx = list.findIndex((a) => a.id === id);
     if (idx !== -1) {
       list.splice(idx, 1);
-      this.save();
+      this.save("announcements");
       return true;
     }
     return false;
@@ -810,7 +866,7 @@ class Database {
       attempts: 0,
       expiresAt: Date.now() + ttlMs,
     });
-    this.save();
+    this.save("otps");
   }
 
   verifyAndConsumeOtp(email, otpHash) {
@@ -836,7 +892,7 @@ class Database {
 
     if (isMatch) {
       this.data.otps.splice(idx, 1);
-      this.save();
+      this.save("otps");
       return true;
     }
 
@@ -845,7 +901,7 @@ class Database {
     if (record.attempts >= 5) {
       this.data.otps.splice(idx, 1);
     }
-    this.save();
+    this.save("otps");
     return false;
   }
 
@@ -857,7 +913,7 @@ class Database {
       (o) => o.email !== clean && o.expiresAt > Date.now(),
     );
     if (this.data.otps.length !== before) {
-      this.save();
+      this.save("otps");
     }
   }
 

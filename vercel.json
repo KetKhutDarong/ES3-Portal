@@ -9,15 +9,7 @@
     "backend": {
       "root": "backend",
       "framework": "express",
-      "installCommand": "npm install --legacy-peer-deps",
-      "bindings": [
-        {
-          "type": "service",
-          "service": "app",
-          "format": "url",
-          "env": "FRONTEND_URL"
-        }
-      ]
+      "installCommand": "npm install --legacy-peer-deps"
     }
   },
   "rewrites": [

@@ -5,11 +5,68 @@ dotenv.config();
 const EPHEMERAL_JWT_SECRET = crypto.randomBytes(32).toString('hex');
 const EPHEMERAL_QR_SECRET = crypto.randomBytes(32).toString('hex');
 
+function isValidPublicUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  if (trimmed.includes('services.vercel-infra.com')) return false;
+  if (trimmed.includes('MY_APP_URL')) return false;
+  return true;
+}
+
+function normalizeBaseUrl(url) {
+  return String(url).trim().replace(/\/+$/, '');
+}
+
 const rawFrontendUrl = process.env.FRONTEND_URL;
-const resolvedFrontendUrl =
-  rawFrontendUrl && !rawFrontendUrl.includes('localhost')
-    ? rawFrontendUrl
-    : process.env.APP_URL || rawFrontendUrl || 'http://localhost:3000';
+const rawAppUrl = process.env.APP_URL;
+const vercelProdUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : '';
+const vercelPreviewUrl = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '';
+
+const resolvedFrontendUrl = normalizeBaseUrl(
+  (isValidPublicUrl(rawFrontendUrl) && !rawFrontendUrl.includes('localhost') && rawFrontendUrl) ||
+    (isValidPublicUrl(rawAppUrl) && !rawAppUrl.includes('localhost') && rawAppUrl) ||
+    (isValidPublicUrl(vercelProdUrl) && vercelProdUrl) ||
+    (isValidPublicUrl(vercelPreviewUrl) && vercelPreviewUrl) ||
+    (isValidPublicUrl(rawFrontendUrl) && rawFrontendUrl) ||
+    'http://localhost:3000'
+);
+
+export function resolvePublicAppUrl(req) {
+  const originHeader = req?.headers?.origin || req?.get?.('origin');
+  if (isValidPublicUrl(originHeader)) {
+    return normalizeBaseUrl(originHeader);
+  }
+
+  const refererHeader = req?.headers?.referer || req?.get?.('referer');
+  if (refererHeader && /^https?:\/\//i.test(refererHeader)) {
+    try {
+      const refererOrigin = new URL(refererHeader).origin;
+      if (isValidPublicUrl(refererOrigin)) {
+        return normalizeBaseUrl(refererOrigin);
+      }
+    } catch {}
+  }
+
+  const forwardedHost = req?.get?.('x-forwarded-host');
+  const host = forwardedHost || req?.get?.('host');
+  if (host) {
+    const rawProto = req?.get?.('x-forwarded-proto') || req?.protocol || 'https';
+    const proto = String(rawProto).split(',')[0].trim();
+    const cleanHost = String(host).split(',')[0].trim();
+    if (
+      cleanHost &&
+      !cleanHost.startsWith('127.0.0.1') &&
+      !cleanHost.includes('services.vercel-infra.com')
+    ) {
+      return normalizeBaseUrl(`${proto}://${cleanHost}`);
+    }
+  }
+
+  return resolvedFrontendUrl;
+}
 
 export const ENV = {
   PORT: Number(process.env.PORT) || 5000,

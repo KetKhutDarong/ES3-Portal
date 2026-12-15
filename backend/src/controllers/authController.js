@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { db } from '../config/db.js';
-import { ENV } from '../config/env.js';
+import { ENV, resolvePublicAppUrl } from '../config/env.js';
 import { ROLES } from '../constants/roles.js';
 import {
   hashPassword,
@@ -248,7 +248,8 @@ export async function requestAccountActivation(req, res) {
     });
 
     // 8. Send verification email
-    const verificationLink = `${ENV.FRONTEND_URL}/activate?token=${rawToken}`;
+    const appBaseUrl = resolvePublicAppUrl(req);
+    const verificationLink = `${appBaseUrl}/activate?token=${rawToken}`;
     await sendStudentVerificationEmail(
       cleanEmail,
       student.nameEnglish || student.name,
@@ -1168,7 +1169,8 @@ export async function forgotPassword(req, res) {
     });
 
     // Send reset email with reset link and 6-digit code
-    const resetLink = `${ENV.FRONTEND_URL}/reset-password?token=${rawResetToken}`;
+    const appBaseUrl = resolvePublicAppUrl(req);
+    const resetLink = `${appBaseUrl}/reset-password?token=${rawResetToken}`;
     await sendPasswordResetLinkEmail(
       user.email,
       user.nameEnglish || user.name,
