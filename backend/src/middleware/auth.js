@@ -1,44 +1,83 @@
-import jwt from 'jsonwebtoken';
-import { db } from '../config/db.js';
-import { ENV } from '../config/env.js';
-import { ROLES } from '../constants/roles.js';
-import { errorResponse } from '../utils/apiResponse.js';
+import jwt from "jsonwebtoken";
+import { db } from "../config/db.js";
+import { ENV } from "../config/env.js";
+import { ROLES } from "../constants/roles.js";
+import { errorResponse } from "../utils/apiResponse.js";
 
 /**
  * Authentication Middleware: Verifies Bearer JWT token, checks account active status and token version
  */
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return errorResponse(res, 'Access denied. No authentication token provided.', 401);
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return errorResponse(
+      res,
+      "Access denied. No authentication token provided.",
+      401,
+    );
   }
 
-  const token = authHeader.split(' ')[1];
+  const token = authHeader.split(" ")[1];
   try {
-    const decoded = jwt.verify(token, ENV.JWT_SECRET, { algorithms: ['HS256'] });
-    const user = db.findUserById(decoded.id);
+    const decoded = jwt.verify(token, ENV.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
+    let user = db.findUserById(decoded.id);
+    const tokenVer =
+      typeof decoded.tokenVersion === "number" ? decoded.tokenVersion : 0;
+
+    // Targeted fresh check against MongoDB Atlas only when cached state would reject
+    const cachedUserVer =
+      user && typeof user.tokenVersion === "number" ? user.tokenVersion : 1;
+    const needsFreshCheck =
+      !user ||
+      user.accountStatus === "PENDING_ACTIVATION" ||
+      user.accountStatus === "INVITED" ||
+      tokenVer !== cachedUserVer;
+
+    if (needsFreshCheck) {
+      const freshUser = await db.refreshUserFromMongo(decoded.id);
+      if (freshUser) {
+        user = freshUser;
+      }
+    }
 
     if (!user) {
-      return errorResponse(res, 'Account associated with token no longer exists.', 401);
+      return errorResponse(
+        res,
+        "Account associated with token no longer exists.",
+        401,
+      );
     }
 
     if (
       user.isActive === false ||
-      user.accountStatus === 'SUSPENDED' ||
-      user.accountStatus === 'DEACTIVATED'
+      user.accountStatus === "SUSPENDED" ||
+      user.accountStatus === "DEACTIVATED"
     ) {
-      return errorResponse(res, 'Account has been suspended or deactivated.', 403);
+      return errorResponse(
+        res,
+        "Account has been suspended or deactivated.",
+        403,
+      );
     }
 
-    if (user.accountStatus === 'PENDING_ACTIVATION' || user.accountStatus === 'INVITED') {
-      return errorResponse(res, 'Account activation is not complete.', 403);
+    if (
+      user.accountStatus === "PENDING_ACTIVATION" ||
+      user.accountStatus === "INVITED"
+    ) {
+      return errorResponse(res, "Account activation is not complete.", 403);
     }
 
     // Strict token version check to enforce immediate revocation on logout or password reset
-    const tokenVer = typeof decoded.tokenVersion === 'number' ? decoded.tokenVersion : 0;
-    const userVer = typeof user.tokenVersion === 'number' ? user.tokenVersion : 1;
+    const userVer =
+      typeof user.tokenVersion === "number" ? user.tokenVersion : 1;
     if (tokenVer !== userVer) {
-      return errorResponse(res, 'Session has expired or been revoked. Please sign in again.', 401);
+      return errorResponse(
+        res,
+        "Session has expired or been revoked. Please sign in again.",
+        401,
+      );
     }
 
     req.user = {
@@ -53,10 +92,14 @@ export function requireAuth(req, res, next) {
 
     next();
   } catch (err) {
-    if (err.name === 'TokenExpiredError') {
-      return errorResponse(res, 'Authentication token has expired. Please sign in again.', 401);
+    if (err.name === "TokenExpiredError") {
+      return errorResponse(
+        res,
+        "Authentication token has expired. Please sign in again.",
+        401,
+      );
     }
-    return errorResponse(res, 'Authentication token is invalid.', 401);
+    return errorResponse(res, "Authentication token is invalid.", 401);
   }
 }
 
@@ -65,7 +108,11 @@ export function requireAuth(req, res, next) {
  */
 export function requireMonitor(req, res, next) {
   if (!req.user || req.user.role !== ROLES.CLASS_MONITOR) {
-    return errorResponse(res, 'Forbidden. Class Monitor authorization required.', 403);
+    return errorResponse(
+      res,
+      "Forbidden. Class Monitor authorization required.",
+      403,
+    );
   }
   next();
 }
@@ -75,7 +122,7 @@ export function requireMonitor(req, res, next) {
  */
 export function requireStudent(req, res, next) {
   if (!req.user || req.user.role !== ROLES.STUDENT) {
-    return errorResponse(res, 'Forbidden. Student account required.', 403);
+    return errorResponse(res, "Forbidden. Student account required.", 403);
   }
   next();
 }
@@ -89,8 +136,16 @@ export function enforceStudentSelfAccess(req, res, next) {
   }
 
   const targetStudentId = req.params.studentId || req.body.studentId;
-  if (targetStudentId && targetStudentId !== req.user.id && targetStudentId !== req.user.studentId) {
-    return errorResponse(res, 'Forbidden. You do not have permission to access another student\'s records.', 403);
+  if (
+    targetStudentId &&
+    targetStudentId !== req.user.id &&
+    targetStudentId !== req.user.studentId
+  ) {
+    return errorResponse(
+      res,
+      "Forbidden. You do not have permission to access another student's records.",
+      403,
+    );
   }
 
   next();
