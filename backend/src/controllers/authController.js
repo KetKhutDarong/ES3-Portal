@@ -272,6 +272,8 @@ export async function requestAccountActivation(req, res) {
       updatedAt: new Date().toISOString(),
     });
 
+    await db.flush();
+
     // 8. Send verification email
     const appBaseUrl = resolvePublicAppUrl(req);
     const verificationLink = `${appBaseUrl}/?activate=1&token=${rawToken}`;
@@ -331,7 +333,11 @@ export async function verifyActivationToken(req, res) {
     }
 
     const tokenHash = hashToken(token.trim());
-    const user = db.findUserByActivationToken(tokenHash);
+    let user = db.findUserByActivationToken(tokenHash);
+    if (!user) {
+      await db.ensureFreshFromMongo(true);
+      user = db.findUserByActivationToken(tokenHash);
+    }
 
     if (!user) {
       return errorResponse(
@@ -413,7 +419,11 @@ export async function completeAccountActivation(req, res) {
     }
 
     const tokenHash = hashToken(token.trim());
-    const user = db.findUserByActivationToken(tokenHash);
+    let user = db.findUserByActivationToken(tokenHash);
+    if (!user) {
+      await db.ensureFreshFromMongo(true);
+      user = db.findUserByActivationToken(tokenHash);
+    }
 
     if (!user) {
       return errorResponse(
@@ -537,9 +547,18 @@ export async function completeAccountActivation(req, res) {
           id: updatedUser.id,
           nameEnglish: updatedUser.nameEnglish || updatedUser.name,
           name: updatedUser.nameEnglish || updatedUser.name,
+          nameKhmer: updatedUser.nameKhmer || "",
           studentId: updatedUser.studentId,
           email: updatedUser.email,
+          phone: updatedUser.phone || "",
+          gender: updatedUser.gender,
           role: updatedUser.role,
+          major: updatedUser.major,
+          year: updatedUser.year,
+          classGroup: updatedUser.classGroup || "",
+          dateOfBirth: updatedUser.dateOfBirth || null,
+          profilePicture: updatedUser.profilePicture || null,
+          mustChangePassword: Boolean(updatedUser.mustChangePassword),
           accountStatus: "ACTIVE",
           emailVerified: true,
         },
@@ -1062,6 +1081,17 @@ export async function login(req, res) {
   if (
     user.isActive === false ||
     user.accountStatus === "DEACTIVATED" ||
+    user.accountStatus === "SUSPENDED" ||
+    user.accountStatus === "PENDING_ACTIVATION" ||
+    user.accountStatus === "INVITED"
+  ) {
+    const freshUser = await db.refreshUserFromMongo(user.id);
+    if (freshUser) user = freshUser;
+  }
+
+  if (
+    user.isActive === false ||
+    user.accountStatus === "DEACTIVATED" ||
     user.accountStatus === "SUSPENDED"
   ) {
     return errorResponse(
@@ -1069,14 +1099,6 @@ export async function login(req, res) {
       "This account has been suspended or deactivated. Please contact your Class Monitor.",
       403,
     );
-  }
-
-  if (
-    user.accountStatus === "PENDING_ACTIVATION" ||
-    user.accountStatus === "INVITED"
-  ) {
-    const freshUser = await db.refreshUserFromMongo(user.id);
-    if (freshUser) user = freshUser;
   }
 
   if (

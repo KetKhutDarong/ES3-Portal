@@ -26,13 +26,16 @@ export async function requireAuth(req, res, next) {
     const tokenVer =
       typeof decoded.tokenVersion === "number" ? decoded.tokenVersion : 0;
 
-    // Targeted fresh check against MongoDB Atlas only when cached state would reject
+    // Targeted fresh check against MongoDB Atlas whenever cached state would reject
     const cachedUserVer =
       user && typeof user.tokenVersion === "number" ? user.tokenVersion : 1;
     const needsFreshCheck =
       !user ||
+      user.isActive === false ||
       user.accountStatus === "PENDING_ACTIVATION" ||
       user.accountStatus === "INVITED" ||
+      user.accountStatus === "SUSPENDED" ||
+      user.accountStatus === "DEACTIVATED" ||
       tokenVer !== cachedUserVer;
 
     if (needsFreshCheck) {

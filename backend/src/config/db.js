@@ -43,7 +43,9 @@ class Database {
     this._fullRecordsSync = false;
     this._mongoHasRecords = false;
     this._lastHydratedAt = 0;
+    this._hydrateStartedAt = 0;
     this._hydratePromise = null;
+    this._collectionMutationVersion = {};
     this.data = this.load();
   }
 
@@ -187,6 +189,16 @@ class Database {
       for (const c of targets) this._dirtyCollections.add(c);
     }
 
+    const touchedCollections = dirtyCollections
+      ? Array.isArray(dirtyCollections)
+        ? dirtyCollections
+        : [dirtyCollections]
+      : allCollections;
+    for (const c of touchedCollections) {
+      this._collectionMutationVersion[c] =
+        (this._collectionMutationVersion[c] || 0) + 1;
+    }
+
     this._lastHydratedAt = Date.now();
 
     try {
@@ -224,8 +236,12 @@ class Database {
   }
 
   async flush() {
-    if (this._mongoSyncChain) {
-      await this._mongoSyncChain;
+    while (this._mongoSyncChain) {
+      const pending = this._mongoSyncChain;
+      await pending;
+      if (pending === this._mongoSyncChain) {
+        break;
+      }
     }
   }
 
@@ -238,9 +254,7 @@ class Database {
     )
       return;
 
-    if (this._mongoSyncChain) {
-      await this._mongoSyncChain;
-    }
+    await this.flush();
 
     const FRESHNESS_TTL_MS = 1500;
     if (
@@ -251,7 +265,20 @@ class Database {
       return;
     }
 
+    const requestStartedAt = Date.now();
+    if (this._hydratePromise) {
+      const startedBeforeRequest = this._hydrateStartedAt < requestStartedAt;
+      await this._hydratePromise;
+      // If a forced read arrived after an older hydration began, re-read once so
+      // writes committed right before this request (e.g., activation) are visible.
+      if (!force || !startedBeforeRequest) {
+        return;
+      }
+      await this.flush();
+    }
+
     if (!this._hydratePromise) {
+      this._hydrateStartedAt = Date.now();
       this._hydratePromise = this.hydrateFromMongo().finally(() => {
         this._hydratePromise = null;
       });
@@ -514,6 +541,11 @@ class Database {
         "otps",
       ];
       const wasHydrated = this._lastHydratedAt > 0;
+      const startVersions = {};
+      for (const collName of collections) {
+        startVersions[collName] =
+          this._collectionMutationVersion[collName] || 0;
+      }
       const results = await Promise.all(
         collections.map(async (collName) => {
           const docs = await db.collection(collName).find({}).toArray();
@@ -535,15 +567,26 @@ class Database {
         recordsResult && recordsResult.docs.length > 0,
       );
 
+      let skippedModifiedCollection = false;
       const hasData = results.some((r) => r.docs.length > 0);
       if (hasData) {
         for (const { collName, docs } of results) {
+          // Do not overwrite a collection that received local writes while this read was in flight
+          if (
+            (this._collectionMutationVersion[collName] || 0) !==
+            startVersions[collName]
+          ) {
+            skippedModifiedCollection = true;
+            continue;
+          }
           if (mongoHasUsers || docs.length > 0) {
             this.data[collName] = docs.map(({ _id, ...rest }) => rest);
           }
         }
         this.cleanAndDeduplicate(this.data);
-        this._lastHydratedAt = Date.now();
+        if (!skippedModifiedCollection) {
+          this._lastHydratedAt = Date.now();
+        }
         try {
           fs.writeFileSync(
             DB_FILE,
@@ -556,7 +599,7 @@ class Database {
             "[MongoDB Atlas] Hydrated state from MongoDB Atlas cluster.",
           );
         }
-      } else {
+      } else if (!skippedModifiedCollection) {
         this._lastHydratedAt = Date.now();
       }
     } catch (err) {
