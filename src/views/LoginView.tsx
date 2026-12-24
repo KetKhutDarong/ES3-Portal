@@ -36,7 +36,21 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToActivate }) => {
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
-    if (!identifier.trim() || !password.trim()) return;
+    if (!identifier.trim()) {
+      setLoginError(
+        tr(
+          'Please enter your Student ID or email address.',
+          'សូមបញ្ចូលលេខសម្គាល់និស្សិត ឬអាសយដ្ឋានអ៊ីមែលរបស់អ្នក។'
+        )
+      );
+      return;
+    }
+    if (!password.trim()) {
+      setLoginError(
+        tr('Please enter your password.', 'សូមបញ្ចូលពាក្យសម្ងាត់របស់អ្នក។')
+      );
+      return;
+    }
 
     try {
       setIsLoading(true);
@@ -165,7 +179,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onGoToActivate }) => {
             </div>
           )}
 
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
+          <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
             <Input
               label={tr('Student ID or Email', 'លេខសម្គាល់និស្សិត ឬ អ៊ីមែល')}
               required

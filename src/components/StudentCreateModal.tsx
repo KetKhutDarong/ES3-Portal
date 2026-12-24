@@ -46,6 +46,40 @@ export const StudentCreateModal: React.FC<StudentCreateModalProps> = ({
       );
       return;
     }
+    if (!/^[A-Za-z0-9-]{4,30}$/.test(studentId.trim())) {
+      setErrorMessage(
+        tr(
+          'Student ID must be 4–30 characters using letters, numbers, or hyphens only.',
+          'លេខសម្គាល់និស្សិតត្រូវមាន ៤–៣០ តួអក្សរ (អក្សរ លេខ ឬសញ្ញា - ប៉ុណ្ណោះ)។'
+        )
+      );
+      return;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (dateOfBirth.trim() > todayIso || dateOfBirth.trim() < '1940-01-01') {
+      setErrorMessage(
+        tr(
+          'Please enter a valid Date of Birth (cannot be in the future).',
+          'សូមបញ្ចូលថ្ងៃខែឆ្នាំកំណើតដែលត្រឹមត្រូវ (មិនអាចជាថ្ងៃអនាគតបានទេ)។'
+        )
+      );
+      return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setErrorMessage(
+        tr('Please enter a valid email address.', 'សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលដែលត្រឹមត្រូវ។')
+      );
+      return;
+    }
+    if (phone.trim() && !/^[+]?[0-9\s\-()]{8,20}$/.test(phone.trim())) {
+      setErrorMessage(
+        tr(
+          'Please enter a valid phone number (digits, spaces, +, or - only).',
+          'សូមបញ្ចូលលេខទូរស័ព្ទដែលត្រឹមត្រូវ (លេខ ដកឃ្លា + ឬ - ប៉ុណ្ណោះ)។'
+        )
+      );
+      return;
+    }
 
     try {
       setIsLoading(true);
@@ -239,8 +273,8 @@ export const StudentCreateModal: React.FC<StudentCreateModalProps> = ({
               </span>
               <p>
                 {tr(
-                  'The student account will be initialized in PENDING_ACTIVATION status. Neither an email address nor phone number is required. The student will self-activate their account on the "Activate Account" page using their Student ID and Date of Birth to create their personal password (minimum 12 characters).',
-                  'គណនីនិស្សិតនឹងត្រូវបានបង្កើតក្នុងស្ថានភាពរង់ចាំការធ្វើឱ្យសកម្ម។ មិនតម្រូវឱ្យមានអ៊ីមែល ឬលេខទូរស័ព្ទទេ។ និស្សិតអាចធ្វើឱ្យគណនីសកម្មដោយខ្លួនឯងនៅលើទំព័រ "ធ្វើឱ្យគណនីសកម្ម" ដោយប្រើលេខសម្គាល់និស្សិត និងថ្ងៃខែឆ្នាំកំណើតដើម្បីបង្កើតពាក្យសម្ងាត់ផ្ទាល់ខ្លួន (យ៉ាងតិច ១២ តួអក្សរ)។'
+                  'The student account will be initialized in PENDING_ACTIVATION status. Neither an email address nor phone number is required. The student will self-activate their account on the "Activate Account" page using their Student ID and Date of Birth to create their personal password (minimum 8 characters).',
+                  'គណនីនិស្សិតនឹងត្រូវបានបង្កើតក្នុងស្ថានភាពរង់ចាំការធ្វើឱ្យសកម្ម។ មិនតម្រូវឱ្យមានអ៊ីមែល ឬលេខទូរស័ព្ទទេ។ និស្សិតអាចធ្វើឱ្យគណនីសកម្មដោយខ្លួនឯងនៅលើទំព័រ "ធ្វើឱ្យគណនីសកម្ម" ដោយប្រើលេខសម្គាល់និស្សិត និងថ្ងៃខែឆ្នាំកំណើតដើម្បីបង្កើតពាក្យសម្ងាត់ផ្ទាល់ខ្លួន (យ៉ាងតិច ៨ តួអក្សរ)។'
                 )}
               </p>
             </div>

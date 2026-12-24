@@ -102,7 +102,7 @@ export const MonitorReportsView: React.FC = () => {
         setAllSessions(sessRes.sessions);
         if (sessRes.sessions.length > 0) setExportSessionId(sessRes.sessions[0].id);
       }
-    });
+    }).catch(() => {});
   }, []);
 
   // Sync selected subject when semester changes to ensure it always belongs to that semester

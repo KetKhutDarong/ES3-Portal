@@ -43,6 +43,28 @@ export function computeReceiptCode(record) {
 }
 
 const GPS_MODES = ['OFF', 'FLAG', 'STRICT'];
+const STATIC_QR_TTL_MS = 24 * 60 * 60 * 1000;
+
+function normalizeRotationIntervalSeconds(raw, defaultValue = 45) {
+  if (raw === 0 || raw === '0') return 0;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return defaultValue;
+  if (parsed === 0) return 0;
+  return Math.max(30, Math.min(600, Math.round(parsed)));
+}
+
+function computeQrExpiresAt(baseTs, intervalSec) {
+  return new Date(baseTs + (intervalSec === 0 ? STATIC_QR_TTL_MS : intervalSec * 1000)).toISOString();
+}
+
+function canManageSessions(user) {
+  return user?.role === ROLES.CLASS_MONITOR || (user?.role === ROLES.STUDENT && Boolean(user?.isSubMonitor));
+}
+
+function getActorLabel(user) {
+  const base = user?.name || user?.nameEnglish || user?.id || 'Unknown';
+  return user?.role === ROLES.CLASS_MONITOR ? base : `${base} (Sub-Monitor)`;
+}
 
 function calculateDistanceMeters(lat1, lng1, lat2, lng2) {
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -169,7 +191,7 @@ export async function getSessions(req, res) {
         ? String(s.gpsCheckMode).toUpperCase()
         : 'OFF';
       const gpsCheckEnabled = gpsCheckMode !== 'OFF' && s.gpsLat != null && s.gpsLng != null;
-      const isMonitor = req.user?.role === ROLES.CLASS_MONITOR;
+      const isMonitor = canManageSessions(req.user);
 
       const makeUpSession = s.makeUpSessionId ? buildCompactSessionSummary(sessionById.get(s.makeUpSessionId)) : null;
       const makeUpForSession = s.makeUpForSessionId ? buildCompactSessionSummary(sessionById.get(s.makeUpForSessionId)) : null;
@@ -200,7 +222,7 @@ export async function getSessions(req, res) {
         excusedCount: counts.excused,
         absentCount: counts.absent,
         totalEnrolled: enrolledCountBySubject.get(s.subjectId) || 0,
-        isExpired: new Date(s.qrExpiresAt).getTime() < now,
+        isExpired: Number(s.rotationIntervalSeconds) === 0 ? false : new Date(s.qrExpiresAt).getTime() < now,
         autoSyncLinkedSessions: Boolean(s.autoSyncLinkedSessions),
         linkedSessionIds: Array.isArray(s.linkedSessionIds) ? s.linkedSessionIds : [],
         linkedSessions,
@@ -258,6 +280,12 @@ export async function createSession(req, res) {
       gpsRadiusMeters,
     } = req.body;
     const isCreateCancelled = String(requestedStatus || '').toUpperCase() === 'CANCELLED';
+    if (isCreateCancelled && req.user?.role !== ROLES.CLASS_MONITOR) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the Class Monitor can mark a session as Cancelled / Lecturer Leave.',
+      });
+    }
     const cleanCancelReason = String(cancellationReason || '').trim() || 'Lecturer on leave (No class)';
 
     const gpsConfig = isCreateCancelled
@@ -320,7 +348,7 @@ export async function createSession(req, res) {
       (s) => s.subjectId === subjectId && s.sessionDate === sessionDate
     );
 
-    const intervalSec = Math.max(30, Math.min(300, Number(rotationIntervalSeconds) || 45));
+    const intervalSec = normalizeRotationIntervalSeconds(rotationIntervalSeconds, 45);
     const baseTopic = (topic || '').trim();
     const shouldSyncLinked = Boolean(autoSyncLinkedSessions);
 
@@ -424,7 +452,7 @@ export async function createSession(req, res) {
 
     const baseTs = Date.now();
     const createdSessions = nonOverlappingDefs.map((def, idx) => {
-      const qrExpiresAt = new Date(baseTs + intervalSec * 1000).toISOString();
+      const qrExpiresAt = computeQrExpiresAt(baseTs, intervalSec);
       const qrSecret = crypto.randomBytes(24).toString('base64url');
       const secretCode = String(Math.floor(100000 + Math.random() * 900000));
       const secretCodeHash = crypto.createHash('sha256').update(secretCode).digest('hex');
@@ -575,6 +603,8 @@ export async function createSession(req, res) {
       checkinUrl,
     }).catch(() => {});
 
+    await db.flush();
+
     res.status(201).json({
       success: true,
       message:
@@ -598,7 +628,11 @@ export async function createSession(req, res) {
 
 export async function getSessionDetail(req, res) {
   try {
-    const session = db.findSessionById(req.params.id);
+    let session = db.findSessionById(req.params.id);
+    if (!session) {
+      await db.ensureFreshFromMongo(true);
+      session = db.findSessionById(req.params.id);
+    }
     if (!session) {
       return res.status(404).json({ success: false, message: 'Session not found.' });
     }
@@ -655,13 +689,13 @@ export async function getSessionDetail(req, res) {
       };
     });
 
-    const isMonitor = req.user?.role === ROLES.CLASS_MONITOR;
+    const isMonitor = canManageSessions(req.user);
 
     // Generate current active QR code only for Class Monitor while session is ACTIVE
     let qrDataUrl = null;
     let qrPayload = null;
     let checkinUrl = null;
-    const isExpired = new Date(session.qrExpiresAt).getTime() < Date.now();
+    const isExpired = Number(session.rotationIntervalSeconds) === 0 ? false : new Date(session.qrExpiresAt).getTime() < Date.now();
 
     if (isMonitor && session.status === 'ACTIVE') {
       checkinUrl = buildQrCheckinUrl(req, session.id, session.qrSecret);
@@ -782,7 +816,11 @@ export async function getSessionDetail(req, res) {
 
 export async function refreshQr(req, res) {
   try {
-    const session = db.findSessionById(req.params.id);
+    let session = db.findSessionById(req.params.id);
+    if (!session) {
+      await db.ensureFreshFromMongo(true);
+      session = db.findSessionById(req.params.id);
+    }
     if (!session) {
       return res.status(404).json({ success: false, message: 'Session not found.' });
     }
@@ -794,15 +832,23 @@ export async function refreshQr(req, res) {
       });
     }
 
-    // Configurable rotation: either custom seconds (e.g. 30, 45, 60) or extendMinutes
+    // Configurable rotation: 30/45/60s, 300s (5m), 600s (10m), 0 (no auto-rotate / static until closed), or extendMinutes
     const { rotationSeconds, extendMinutes } = req.body;
     let durationSeconds = 45;
 
-    if (rotationSeconds) {
-      durationSeconds = Math.max(20, Math.min(300, Number(rotationSeconds)));
+    if (rotationSeconds !== undefined && rotationSeconds !== null && rotationSeconds !== '') {
+      const parsedRotation = Number(rotationSeconds);
+      if (parsedRotation === 0) {
+        durationSeconds = 0;
+      } else if (Number.isFinite(parsedRotation) && parsedRotation > 0) {
+        durationSeconds = Math.max(20, Math.min(600, Math.round(parsedRotation)));
+      }
     } else if (extendMinutes) {
-      durationSeconds = Number(extendMinutes) * 60;
-    } else if (session.rotationIntervalSeconds) {
+      const parsedExtend = Number(extendMinutes);
+      if (Number.isFinite(parsedExtend) && parsedExtend > 0) {
+        durationSeconds = Math.round(parsedExtend * 60);
+      }
+    } else if (typeof session.rotationIntervalSeconds === 'number') {
       durationSeconds = session.rotationIntervalSeconds;
     }
 
@@ -810,7 +856,7 @@ export async function refreshQr(req, res) {
     const newSecret = crypto.randomBytes(24).toString('base64url');
     const newSecretCode = String(Math.floor(100000 + Math.random() * 900000));
     const newSecretCodeHash = crypto.createHash('sha256').update(newSecretCode).digest('hex');
-    const newExpiresAt = new Date(Date.now() + durationSeconds * 1000).toISOString();
+    const newExpiresAt = computeQrExpiresAt(Date.now(), durationSeconds);
 
     const previousGraceUntil = new Date(Date.now() + 2 * 60 * 1000).toISOString();
     const updated = db.updateSession(session.id, {
@@ -871,7 +917,11 @@ export async function studentCheckin(req, res) {
     }
 
     // 3. Session existence and status
-    const session = db.findSessionById(sessionId);
+    let session = db.findSessionById(sessionId);
+    if (!session) {
+      await db.ensureFreshFromMongo(true);
+      session = db.findSessionById(sessionId);
+    }
     if (!session) {
       return res.status(404).json({ success: false, message: 'Attendance session not found.' });
     }
@@ -1310,7 +1360,7 @@ export async function manualOverride(req, res) {
       previousStatus,
       newStatus: status,
       changedById: req.user.id,
-      changedByName: req.user.name,
+      changedByName: getActorLabel(req.user),
       reason: cleanReason,
       timestamp: new Date().toISOString(),
     };
@@ -1420,8 +1470,8 @@ export async function finalizeSession(req, res) {
       previousStatus: 'UNMARKED',
       newStatus: ATTENDANCE_STATUS.ABSENT,
       changedById: req.user.id,
-      changedByName: req.user.name,
-      reason: `Session finalized by Class Monitor. Marked ${absentCount} enrolled student(s) as Absent (A).${skippedNote}`,
+      changedByName: getActorLabel(req.user),
+      reason: `Session finalized by ${req.user.role === ROLES.CLASS_MONITOR ? 'Class Monitor' : 'Sub-Monitor'}. Marked ${absentCount} enrolled student(s) as Absent (A).${skippedNote}`,
       timestamp: nowIso,
     });
 
@@ -1596,8 +1646,8 @@ export async function restoreSession(req, res) {
     const restoredSessions = [];
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i];
-      const intervalSec = Math.max(30, Math.min(300, Number(target.rotationIntervalSeconds) || 45));
-      const qrExpiresAt = new Date(nowMs + intervalSec * 1000).toISOString();
+      const intervalSec = normalizeRotationIntervalSeconds(target.rotationIntervalSeconds, 45);
+      const qrExpiresAt = computeQrExpiresAt(nowMs, intervalSec);
       const qrSecret = crypto.randomBytes(24).toString('base64url');
       const secretCode = String(Math.floor(100000 + Math.random() * 900000));
       const secretCodeHash = crypto.createHash('sha256').update(secretCode).digest('hex');
@@ -1951,7 +2001,7 @@ export async function scheduleMakeUpSession(req, res) {
 
     const baseTs = Date.now();
     const nowIso = new Date(baseTs).toISOString();
-    const intervalSec = Math.max(30, Math.min(300, Number(session.rotationIntervalSeconds) || 45));
+    const intervalSec = normalizeRotationIntervalSeconds(session.rotationIntervalSeconds, 45);
     const shouldSyncLinked = slotDefs.length > 1 ? Boolean(autoSyncLinkedSessions) : false;
 
     const gpsCheckMode = GPS_MODES.includes(String(session.gpsCheckMode || '').toUpperCase())
@@ -1961,7 +2011,7 @@ export async function scheduleMakeUpSession(req, res) {
     const makeUpSessions = slotDefs.map((def, idx) => {
       const suffix = slotDefs.length > 1 && def.periodLabel ? `-${def.periodLabel.toLowerCase()}` : '';
       const newId = `ses-${baseTs + idx}-mu${suffix}`;
-      const qrExpiresAt = new Date(baseTs + intervalSec * 1000).toISOString();
+      const qrExpiresAt = computeQrExpiresAt(baseTs, intervalSec);
       const qrSecret = crypto.randomBytes(24).toString('base64url');
       const secretCode = String(Math.floor(100000 + Math.random() * 900000));
       const secretCodeHash = crypto.createHash('sha256').update(secretCode).digest('hex');
@@ -2140,12 +2190,13 @@ export async function updateSession(req, res) {
         ? autoSyncLinkedSessions
         : Boolean(session.autoSyncLinkedSessions);
 
+    const isFullMonitor = req.user?.role === ROLES.CLASS_MONITOR;
     const updates = {
-      topic: topic ? topic.trim() : session.topic,
-      lectureNumber: lectureNumber ? String(lectureNumber).trim() : session.lectureNumber,
-      room: room ? room.trim() : session.room,
-      checkinOpenTime: checkinOpenTime || session.checkinOpenTime,
-      checkinCloseTime: checkinCloseTime || session.checkinCloseTime,
+      topic: isFullMonitor && topic ? topic.trim() : session.topic,
+      lectureNumber: isFullMonitor && lectureNumber ? String(lectureNumber).trim() : session.lectureNumber,
+      room: isFullMonitor && room ? room.trim() : session.room,
+      checkinOpenTime: isFullMonitor && checkinOpenTime ? checkinOpenTime : session.checkinOpenTime,
+      checkinCloseTime: isFullMonitor && checkinCloseTime ? checkinCloseTime : session.checkinCloseTime,
       autoSyncLinkedSessions: nextAutoSync,
       ...(gpsConfig
         ? {
@@ -2334,12 +2385,12 @@ export async function reviewFlaggedAttendance(req, res) {
       previousStatus,
       newStatus: updatedRecord.status,
       changedById: req.user.id,
-      changedByName: req.user.name,
+      changedByName: getActorLabel(req.user),
       reason:
         note ||
         (action === 'APPROVE'
-          ? 'Monitor verified student presence in classroom.'
-          : 'Monitor rejected flagged check-in and marked Absent (A).'),
+          ? `${req.user.role === ROLES.CLASS_MONITOR ? 'Monitor' : 'Sub-Monitor'} verified student presence in classroom.`
+          : `${req.user.role === ROLES.CLASS_MONITOR ? 'Monitor' : 'Sub-Monitor'} rejected flagged check-in and marked Absent (A).`),
       timestamp: nowIso,
     });
 

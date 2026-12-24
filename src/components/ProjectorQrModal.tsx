@@ -41,7 +41,7 @@ export const ProjectorQrModal: React.FC<ProjectorQrModalProps> = ({
 
   const rotatingRef = useRef(false);
 
-  const fetchSession = async () => {
+  const fetchSession = async (retryCount = 0) => {
     try {
       const res = await api.getSessionDetail(sessionId);
       if (res.success) {
@@ -49,11 +49,16 @@ export const ProjectorQrModal: React.FC<ProjectorQrModalProps> = ({
         const expires = new Date(res.session.qrExpiresAt).getTime();
         const diff = Math.max(0, Math.floor((expires - Date.now()) / 1000));
         setRemainingSeconds(diff);
-        if (res.session.rotationIntervalSeconds) {
+        if (!rotatingRef.current && typeof res.session.rotationIntervalSeconds === 'number') {
           setRotationInterval(res.session.rotationIntervalSeconds);
         }
       }
     } catch (err: any) {
+      if (err?.status === 404 && retryCount < 1) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        await fetchSession(retryCount + 1);
+        return;
+      }
       showToast(err.message || tr('Failed to load session details', 'មិនអាចផ្ទុកព័ត៌មានលម្អិតសម័យប្រជុំបានទេ'), 'error');
     } finally {
       setIsLoading(false);
@@ -67,8 +72,9 @@ export const ProjectorQrModal: React.FC<ProjectorQrModalProps> = ({
     return () => clearInterval(pollInterval);
   }, [sessionId]);
 
-  // Countdown timer and automatic token rotation
+  // Countdown timer and automatic token rotation (disabled when rotationInterval === 0 / static Telegram QR mode)
   useEffect(() => {
+    if (rotationInterval === 0) return;
     const timer = setInterval(() => {
       setRemainingSeconds((prev) => {
         if (prev <= 1) {
@@ -108,7 +114,7 @@ export const ProjectorQrModal: React.FC<ProjectorQrModalProps> = ({
         );
         const expires = new Date(res.session.qrExpiresAt).getTime();
         const diff = Math.max(0, Math.floor((expires - Date.now()) / 1000));
-        setRemainingSeconds(diff || intervalSec);
+        setRemainingSeconds(intervalSec === 0 ? 0 : diff || intervalSec);
       }
     } catch (err: any) {
       showToast(err.message || tr('Failed to rotate QR token', 'មិនអាចប្តូរលេខសម្ងាត់ QR បានទេ'), 'error');
@@ -209,10 +215,15 @@ export const ProjectorQrModal: React.FC<ProjectorQrModalProps> = ({
 
   const { session, qrDataUrl, summary, roster } = data;
   const isClosed = session.status === 'CLOSED';
-  const progressPercent = Math.min(
-    100,
-    Math.max(0, (remainingSeconds / (session.rotationIntervalSeconds || rotationInterval)) * 100)
-  );
+  const isStaticQr = rotationInterval === 0;
+  const effectiveInterval =
+    typeof session.rotationIntervalSeconds === 'number' ? session.rotationIntervalSeconds : rotationInterval;
+  const progressPercent =
+    effectiveInterval > 0 ? Math.min(100, Math.max(0, (remainingSeconds / effectiveInterval) * 100)) : 100;
+  const formattedCountdown =
+    remainingSeconds >= 60
+      ? `${Math.floor(remainingSeconds / 60)}m ${String(remainingSeconds % 60).padStart(2, '0')}s`
+      : `${remainingSeconds}s`;
 
   const recentCheckIns = roster
     .filter((r) => r.status === 'PRESENT' && r.checkInTime)
@@ -319,19 +330,28 @@ export const ProjectorQrModal: React.FC<ProjectorQrModalProps> = ({
               <div />
             )}
 
-            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0 ml-auto">
               <span className="text-[11px] font-semibold text-[#94A3B8]">{tr('Rotation:', 'ការប្តូរ៖')}</span>
-              {[30, 45, 60].map((sec) => (
+              {[
+                { sec: 30, label: '30s' },
+                { sec: 45, label: '45s' },
+                { sec: 60, label: '60s' },
+                { sec: 300, label: '5m' },
+                { sec: 600, label: '10m' },
+                { sec: 0, label: tr('Off', 'បិទ') },
+              ].map(({ sec, label }) => (
                 <button
                   key={sec}
                   onClick={() => handleIntervalChange(sec)}
                   className={`px-2.5 py-0.5 rounded text-[11px] font-mono cursor-pointer transition-colors ${
                     rotationInterval === sec
-                      ? 'bg-[#3B82F6] text-white font-bold'
+                      ? sec === 0 || sec >= 300
+                        ? 'bg-[#00C896] text-[#07090D] font-bold'
+                        : 'bg-[#3B82F6] text-white font-bold'
                       : 'bg-[#0D1424] text-[#94A3B8] hover:bg-[#263247] hover:text-[#F8FAFC] border border-[#263247]'
                   }`}
                 >
-                  {sec}s
+                  {label}
                 </button>
               ))}
             </div>
@@ -397,28 +417,48 @@ export const ProjectorQrModal: React.FC<ProjectorQrModalProps> = ({
                   </p>
                 </div>
 
-                {/* Dynamic Countdown Bar */}
-                <div className="w-full mt-4 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs text-[#94A3B8] font-mono">
-                    <span className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#3B82F6]" />
-                      {tr('Next Token Rotation:', 'ការប្តូរកូដបន្ទាប់៖')}
-                    </span>
-                    <span className="font-bold text-[#F8FAFC] text-sm">{remainingSeconds}s</span>
+                {/* Dynamic Countdown Bar or Static Telegram QR Notice */}
+                {isStaticQr ? (
+                  <div className="w-full mt-4 p-3 bg-[#00C896]/10 border border-[#00C896]/30 rounded-xl text-center space-y-1">
+                    <div className="text-xs font-bold text-[#00C896] flex items-center justify-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>
+                        {tr(
+                          'Auto-Rotate Off · Valid until Closed',
+                          'បិទការប្តូរស្វ័យប្រវត្តិ · ប្រើបានរហូតបិទវគ្គ'
+                        )}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      {tr(
+                        'Safe for sharing in Telegram — pair with GPS Flag for Review and 1-Device Lock.',
+                        'ងាយស្រួលផ្ញើក្នុង Telegram — សូមប្រើរួមជាមួយ GPS ដាក់សញ្ញាត្រួតពិនិត្យ និងចាក់សោ ១ ឧបករណ៍។'
+                      )}
+                    </p>
                   </div>
-                  <div className="w-full h-2 bg-[#1E293B] rounded-full overflow-hidden border border-[#263247]">
-                    <div
-                      className={`h-full transition-all duration-1000 ease-linear ${
-                        remainingSeconds <= 5
-                          ? 'bg-rose-500'
-                          : remainingSeconds <= 15
-                          ? 'bg-[#F59E0B]'
-                          : 'bg-[#00C896]'
-                      }`}
-                      style={{ width: `${progressPercent}%` }}
-                    />
+                ) : (
+                  <div className="w-full mt-4 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs text-[#94A3B8] font-mono">
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#3B82F6]" />
+                        {tr('Next Token Rotation:', 'ការប្តូរកូដបន្ទាប់៖')}
+                      </span>
+                      <span className="font-bold text-[#F8FAFC] text-sm">{formattedCountdown}</span>
+                    </div>
+                    <div className="w-full h-2 bg-[#1E293B] rounded-full overflow-hidden border border-[#263247]">
+                      <div
+                        className={`h-full transition-all duration-1000 ease-linear ${
+                          remainingSeconds <= 5
+                            ? 'bg-rose-500'
+                            : remainingSeconds <= 15
+                            ? 'bg-[#F59E0B]'
+                            : 'bg-[#00C896]'
+                        }`}
+                        style={{ width: `${progressPercent}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Manual Rotation & Deep Link Copy Actions */}
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">

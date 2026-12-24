@@ -20,12 +20,14 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   if (!user) return null;
 
   const isMonitor = user.role === 'CLASS_MONITOR';
+  const isSubMonitor = !isMonitor && Boolean(user.isSubMonitor);
 
   const tabTitles: Record<string, string> = {
     dashboard: isMonitor
       ? tr('Class Monitor Dashboard', 'ផ្ទាំងគ្រប់គ្រងប្រធានថ្នាក់')
       : tr('Student Overview', 'ទិដ្ឋភាពទូទៅនិស្សិត'),
     sessions: tr('Attendance Sessions & Live QR', 'វេនកត់វត្តមាន និងកូដ QR'),
+    'sub-monitor-sessions': tr('Sub-Monitor · Class Duty & Live QR', 'អនុប្រធានថ្នាក់ · ភារកិច្ច និង QR'),
     students: tr('Class Roster & Enrollment', 'បញ្ជីឈ្មោះនិស្សិត និងការចុះឈ្មោះ'),
     academic: tr('Academic Semesters & Subjects', 'ឆមាសសិក្សា និងមុខវិជ្ជា'),
     reports: tr('Attendance Analytics & Multi-Format Exports', 'ការវិភាគវត្តមាន និងការទាញយករបាយការណ៍'),
@@ -98,11 +100,19 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
               isMonitor
                 ? 'bg-[#1E293B] text-[#A78BFA] border-[#8B5CF6]/30'
+                : isSubMonitor
+                ? 'bg-[#1E293B] text-[#00C896] border-[#00C896]/30'
                 : 'bg-[#1E293B] text-[#60A5FA] border-[#3B82F6]/30'
             }`}
           >
             <Shield className="w-3.5 h-3.5 shrink-0" />
-            <span>{isMonitor ? tr('Class Monitor', 'ប្រធានថ្នាក់') : tr('Student', 'និស្សិត')}</span>
+            <span>
+              {isMonitor
+                ? tr('Class Monitor', 'ប្រធានថ្នាក់')
+                : isSubMonitor
+                ? tr('Sub-Monitor', 'អនុប្រធានថ្នាក់')
+                : tr('Student', 'និស្សិត')}
+            </span>
           </div>
         </div>
       </div>

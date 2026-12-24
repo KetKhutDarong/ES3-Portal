@@ -9,7 +9,7 @@ import { ToastProvider } from './components/common/Toast.js';
 import { AppLayout } from './components/layout/AppLayout.js';
 import { LoginView } from './views/LoginView.js';
 import { MonitorDashboardView } from './views/MonitorDashboardView.js';
-import { MonitorSessionsView } from './views/MonitorSessionsView.js';
+import { MonitorSessionsView, CreateSessionPrefill } from './views/MonitorSessionsView.js';
 import { MonitorStudentsView } from './views/MonitorStudentsView.js';
 import { MonitorAcademicView } from './views/MonitorAcademicView.js';
 import { MonitorReportsView } from './views/MonitorReportsView.js';
@@ -37,6 +37,7 @@ function MainApp() {
   const { user, isLoading, tr } = useAuth();
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [sessionContextId, setSessionContextId] = useState<string | null>(null);
+  const [createSessionPrefill, setCreateSessionPrefill] = useState<CreateSessionPrefill | null>(null);
   const [showGlobalScanner, setShowGlobalScanner] = useState<boolean>(false);
 
   // Capture phone-camera QR deep link (?checkin=1&sid=...&sec=...) before auth redirect
@@ -99,6 +100,15 @@ function MainApp() {
     );
   });
 
+  const isMonitor = user?.role === 'CLASS_MONITOR';
+  const isSubMonitor = Boolean(user && !isMonitor && user.isSubMonitor);
+
+  useEffect(() => {
+    if (user && !isMonitor && !isSubMonitor && currentTab === 'sub-monitor-sessions') {
+      setCurrentTab('dashboard');
+    }
+  }, [user, isMonitor, isSubMonitor, currentTab]);
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#07090D] flex items-center justify-center">
@@ -157,8 +167,6 @@ function MainApp() {
     );
   }
 
-  const isMonitor = user.role === 'CLASS_MONITOR';
-
   const handleNavigate = (tab: string, contextId?: string) => {
     setCurrentTab(tab);
     if (contextId) {
@@ -172,6 +180,7 @@ function MainApp() {
       onTabChange={(tab) => {
         setCurrentTab(tab);
         setSessionContextId(null);
+        setCreateSessionPrefill(null);
       }}
       onOpenScanner={() => setShowGlobalScanner(true)}
     >
@@ -182,6 +191,13 @@ function MainApp() {
             <MonitorDashboardView
               onNavigate={handleNavigate}
               onOpenCreateSession={() => {
+                setSessionContextId(null);
+                setCreateSessionPrefill(null);
+                setCurrentTab('sessions');
+              }}
+              onStartScheduledSession={(prefill) => {
+                setSessionContextId(null);
+                setCreateSessionPrefill(prefill);
                 setCurrentTab('sessions');
               }}
             />
@@ -190,6 +206,8 @@ function MainApp() {
             <MonitorSessionsView
               initialSessionId={sessionContextId}
               onClearInitialSession={() => setSessionContextId(null)}
+              initialCreatePrefill={createSessionPrefill}
+              onClearInitialCreatePrefill={() => setCreateSessionPrefill(null)}
             />
           )}
           {currentTab === 'students' && <MonitorStudentsView />}
@@ -224,6 +242,9 @@ function MainApp() {
           {currentTab === 'announcements' && <AnnouncementsView />}
           {currentTab === 'history' && <StudentHistoryView />}
           {currentTab === 'profile' && <StudentProfileView />}
+          {currentTab === 'sub-monitor-sessions' && isSubMonitor && (
+            <MonitorSessionsView isSubMonitorMode />
+          )}
         </>
       )}
 

@@ -119,7 +119,16 @@ export const AccountActivationView: React.FC<AccountActivationViewProps> = ({
       setRequestError(tr('Please enter your Student ID.', 'សូមបញ្ចូលលេខសម្គាល់និស្សិតរបស់អ្នក។'));
       return;
     }
-    if (!cleanEmail || !cleanEmail.includes('@')) {
+    if (!/^[A-Za-z0-9-]{4,30}$/.test(cleanId)) {
+      setRequestError(
+        tr(
+          'Please enter a valid Student ID (letters, numbers, or hyphens only, e.g. B20242253).',
+          'សូមបញ្ចូលលេខសម្គាល់និស្សិតដែលត្រឹមត្រូវ (អក្សរ លេខ ឬសញ្ញា - ប៉ុណ្ណោះ ឧ. B20242253)។'
+        )
+      );
+      return;
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
       setRequestError(
         tr('Please enter a valid personal email address.', 'សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលផ្ទាល់ខ្លួនដែលត្រឹមត្រូវ។')
       );
@@ -130,6 +139,16 @@ export const AccountActivationView: React.FC<AccountActivationViewProps> = ({
         tr(
           'Please enter your Date of Birth to verify your student identity.',
           'សូមបញ្ចូលថ្ងៃខែឆ្នាំកំណើតរបស់អ្នកដើម្បីផ្ទៀងផ្ទាត់អត្តសញ្ញាណនិស្សិត។'
+        )
+      );
+      return;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (cleanDob > todayIso || cleanDob < '1940-01-01') {
+      setRequestError(
+        tr(
+          'Please enter a valid Date of Birth (cannot be in the future).',
+          'សូមបញ្ចូលថ្ងៃខែឆ្នាំកំណើតដែលត្រឹមត្រូវ (មិនអាចជាថ្ងៃអនាគតបានទេ)។'
         )
       );
       return;

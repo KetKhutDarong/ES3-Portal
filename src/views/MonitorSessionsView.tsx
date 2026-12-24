@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { api, SessionItem, SessionDetailResponse, RosterMember } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.js';
 import { getLocalDateStr, parseScheduleSlots } from '../utils/schedule.js';
@@ -34,14 +34,32 @@ import { ScheduleMakeUpModal } from '../components/ScheduleMakeUpModal.js';
 import { Button, PageHeader, ConfirmDialog } from '../components/common/index.js';
 import { getCurrentLocationSafe } from '../utils/deviceId.js';
 
+export interface CreateSessionPrefill {
+  subjectId: string;
+  semesterId?: string;
+  sessionDate?: string;
+  startTime?: string;
+  endTime?: string;
+  room?: string;
+  topic?: string;
+  createBothPeriods?: boolean;
+  autoSyncBothPeriods?: boolean;
+}
+
 interface MonitorSessionsViewProps {
   initialSessionId?: string | null;
   onClearInitialSession?: () => void;
+  initialCreatePrefill?: CreateSessionPrefill | null;
+  onClearInitialCreatePrefill?: () => void;
+  isSubMonitorMode?: boolean;
 }
 
 export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
   initialSessionId,
   onClearInitialSession,
+  initialCreatePrefill,
+  onClearInitialCreatePrefill,
+  isSubMonitorMode = false,
 }) => {
   const { showToast, tr } = useAuth();
   const [sessions, setSessions] = useState<SessionItem[]>([]);
@@ -93,6 +111,7 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
   const [newEndTime, setNewEndTime] = useState<string>('10:00');
   const [newCheckinOpen, setNewCheckinOpen] = useState<string>('08:30');
   const [newCheckinClose, setNewCheckinClose] = useState<string>('10:00');
+  const [newRoom, setNewRoom] = useState<string>('');
   const [newTopic, setNewTopic] = useState<string>('');
   const [newLectureNumber, setNewLectureNumber] = useState<string>('');
   const [newRotationInterval, setNewRotationInterval] = useState<number>(45);
@@ -105,6 +124,7 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
   const [autoSyncBothPeriods, setAutoSyncBothPeriods] = useState<boolean>(true);
   const [createAsCancelled, setCreateAsCancelled] = useState<boolean>(false);
   const [createCancelReason, setCreateCancelReason] = useState<string>('Lecturer on leave (No class)');
+  const hasPrefillRef = useRef<boolean>(Boolean(initialCreatePrefill));
   const [isTogglingSync, setIsTogglingSync] = useState<boolean>(false);
   const [isCreating, setIsCreating] = useState<boolean>(false);
 
@@ -120,12 +140,13 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
       if (sessRes.success) setSessions(sessRes.sessions);
       if (subRes.success) {
         setSubjects(subRes.subjects);
-        if (subRes.subjects.length > 0 && !newSubId) {
+        if (subRes.subjects.length > 0 && !newSubId && !hasPrefillRef.current) {
           const first = subRes.subjects[0];
           setNewSubId(first.id);
           const slots = parseScheduleSlots(first.schedule, first.room, first.periods);
           setCreateBothPeriods(slots.length >= 2);
           setAutoSyncBothPeriods(slots.length >= 2);
+          setNewRoom(slots[0]?.room || first.room || '');
           if (slots.length > 0 && slots[0].startTime < slots[0].endTime) {
             setNewStartTime(slots[0].startTime);
             setNewEndTime(slots[0].endTime);
@@ -137,7 +158,7 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
       if (semRes.success) {
         setSemesters(semRes.semesters);
         const activeSem = semRes.semesters.find((s) => s.isActive);
-        if (activeSem && !newSemId) setNewSemId(activeSem.id);
+        if (activeSem) setNewSemId((prev) => prev || activeSem.id);
       }
     } catch (err: any) {
       showToast(err.message || tr('Failed to load sessions', 'បរាជ័យក្នុងការផ្ទុកវគ្គសិក្សា'), 'error');
@@ -172,10 +193,59 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
     }
   }, [selectedSessionId]);
 
+  useEffect(() => {
+    if (!initialCreatePrefill) return;
+    hasPrefillRef.current = true;
+    setNewSubId(initialCreatePrefill.subjectId);
+    if (initialCreatePrefill.semesterId) {
+      setNewSemId(initialCreatePrefill.semesterId);
+    }
+    setNewDate(initialCreatePrefill.sessionDate || getLocalDateStr());
+    const start = initialCreatePrefill.startTime || '17:30';
+    const end = initialCreatePrefill.endTime || '19:00';
+    setNewStartTime(start);
+    setNewEndTime(end);
+    setNewCheckinOpen(start);
+    setNewCheckinClose(end);
+    setNewRoom(initialCreatePrefill.room || '');
+    setNewTopic(initialCreatePrefill.topic || '');
+    setNewLectureNumber('');
+    setNewRotationInterval(45);
+    setCreateBothPeriods(Boolean(initialCreatePrefill.createBothPeriods));
+    setAutoSyncBothPeriods(Boolean(initialCreatePrefill.autoSyncBothPeriods));
+    setCreateAsCancelled(false);
+    setNewGpsMode('OFF');
+    setNewGpsLat('');
+    setNewGpsLng('');
+    setNewGpsRadius(200);
+    setShowCreateModal(true);
+    onClearInitialCreatePrefill?.();
+  }, [initialCreatePrefill, onClearInitialCreatePrefill]);
+
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSubId || !newDate || !newStartTime || !newEndTime) {
       showToast(tr('Please fill in required fields.', 'សូមបំពេញប្រអប់ដែលតម្រូវ។'), 'error');
+      return;
+    }
+    if (newStartTime >= newEndTime) {
+      showToast(
+        tr(
+          'End time must be later than start time.',
+          'ម៉ោងបញ្ចប់ត្រូវតែក្រោយម៉ោងចាប់ផ្តើម។'
+        ),
+        'error'
+      );
+      return;
+    }
+    if (newCheckinOpen && newCheckinClose && newCheckinOpen >= newCheckinClose) {
+      showToast(
+        tr(
+          'Check-in close time must be later than check-in open time.',
+          'ម៉ោងបិទការស្កេនត្រូវតែក្រោយម៉ោងបើកការស្កេន។'
+        ),
+        'error'
+      );
       return;
     }
 
@@ -189,17 +259,18 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
         endTime: newEndTime,
         checkinOpenTime: newCheckinOpen || newStartTime,
         checkinCloseTime: newCheckinClose || newEndTime,
+        room: newRoom.trim() || undefined,
         topic: newTopic.trim() || (newLectureNumber ? `Lecture ${newLectureNumber}` : 'Class Session & Attendance'),
         lectureNumber: newLectureNumber ? newLectureNumber.trim() : undefined,
         rotationIntervalSeconds: newRotationInterval,
         createBothPeriods,
-        autoSyncLinkedSessions: createBothPeriods && !createAsCancelled ? autoSyncBothPeriods : false,
-        status: createAsCancelled ? 'CANCELLED' : 'ACTIVE',
-        cancellationReason: createAsCancelled ? createCancelReason.trim() || 'Lecturer on leave (No class)' : undefined,
-        postAnnouncement: createAsCancelled,
-        gpsCheckMode: createAsCancelled ? 'OFF' : newGpsMode,
-        gpsLat: !createAsCancelled && newGpsMode !== 'OFF' && newGpsLat.trim() !== '' ? Number(newGpsLat) : null,
-        gpsLng: !createAsCancelled && newGpsMode !== 'OFF' && newGpsLng.trim() !== '' ? Number(newGpsLng) : null,
+        autoSyncLinkedSessions: createBothPeriods && !(!isSubMonitorMode && createAsCancelled) ? autoSyncBothPeriods : false,
+        status: !isSubMonitorMode && createAsCancelled ? 'CANCELLED' : 'ACTIVE',
+        cancellationReason: !isSubMonitorMode && createAsCancelled ? createCancelReason.trim() || 'Lecturer on leave (No class)' : undefined,
+        postAnnouncement: !isSubMonitorMode && createAsCancelled,
+        gpsCheckMode: !isSubMonitorMode && createAsCancelled ? 'OFF' : newGpsMode,
+        gpsLat: !(!isSubMonitorMode && createAsCancelled) && newGpsMode !== 'OFF' && newGpsLat.trim() !== '' ? Number(newGpsLat) : null,
+        gpsLng: !(!isSubMonitorMode && createAsCancelled) && newGpsMode !== 'OFF' && newGpsLng.trim() !== '' ? Number(newGpsLng) : null,
         gpsRadiusMeters: newGpsRadius,
       });
 
@@ -319,6 +390,16 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
   const handleSaveEditSession = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingSession) return;
+    if (editCheckinOpen && editCheckinClose && editCheckinOpen >= editCheckinClose) {
+      showToast(
+        tr(
+          'Check-in close time must be later than check-in open time.',
+          'ម៉ោងបិទការស្កេនត្រូវតែក្រោយម៉ោងបើកការស្កេន។'
+        ),
+        'error'
+      );
+      return;
+    }
     try {
       setIsUpdatingSession(true);
       const res = await api.updateSession(editingSession.id, {
@@ -547,16 +628,16 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                     <ShieldCheck className="w-3 h-3" />
                     {tr('1-Device Lock: ON', 'ចាក់សោ ១ ឧបករណ៍៖ បើក')}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditSession(sessionDetail.session)}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold border cursor-pointer transition-colors ${
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
                       sessionDetail.session.gpsCheckEnabled
                         ? sessionDetail.session.gpsCheckMode === 'STRICT'
-                          ? 'bg-[#3B82F6]/15 text-[#93C5FD] border-[#3B82F6]/40 hover:bg-[#3B82F6]/25'
-                          : 'bg-[#F59E0B]/15 text-[#FDE68A] border-[#F59E0B]/40 hover:bg-[#F59E0B]/25'
-                        : 'bg-[#1E293B] text-[#94A3B8] border-[#263247] hover:text-[#F8FAFC]'
+                          ? 'bg-[#3B82F6]/15 text-[#93C5FD] border-[#3B82F6]/40'
+                          : 'bg-[#F59E0B]/15 text-[#FDE68A] border-[#F59E0B]/40'
+                        : 'bg-[#1E293B] text-[#94A3B8] border-[#263247]'
                     }`}
+                    onClick={!isSubMonitorMode ? () => handleOpenEditSession(sessionDetail.session) : undefined}
+                    role={!isSubMonitorMode ? 'button' : undefined}
                   >
                     <MapPin className="w-3 h-3" />
                     {sessionDetail.session.gpsCheckEnabled
@@ -564,23 +645,25 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                           `GPS: ${sessionDetail.session.gpsCheckMode === 'STRICT' ? 'Strict' : 'Flag'} (${sessionDetail.session.gpsRadiusMeters || 200}m)`,
                           `GPS៖ ${sessionDetail.session.gpsCheckMode === 'STRICT' ? 'តឹងរ៉ឹង' : 'ដាក់សញ្ញា'} (${sessionDetail.session.gpsRadiusMeters || 200}m)`
                         )
-                      : tr('GPS: Off (Click to enable)', 'GPS៖ បិទ (ចុចដើម្បីបើក)')}
-                  </button>
+                      : tr('GPS: Off', 'GPS៖ បិទ')}
+                  </span>
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {sessionDetail.session.status === 'CANCELLED' ? (
-                <Button
-                  variant="accent"
-                  size="sm"
-                  isLoading={restoringSessionId === sessionDetail.session.id}
-                  onClick={() => handleRestoreSession(sessionDetail.session)}
-                  leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                >
-                  {tr('Restore & Start QR', 'ស្ដារ និងបើក QR')}
-                </Button>
+                !isSubMonitorMode && (
+                  <Button
+                    variant="accent"
+                    size="sm"
+                    isLoading={restoringSessionId === sessionDetail.session.id}
+                    onClick={() => handleRestoreSession(sessionDetail.session)}
+                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                  >
+                    {tr('Restore & Start QR', 'ស្ដារ និងបើក QR')}
+                  </Button>
+                )
               ) : (
                 <Button
                   variant="accent"
@@ -592,16 +675,18 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                 </Button>
               )}
 
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => handleOpenEditSession(sessionDetail.session)}
-                leftIcon={<Edit2 className="w-3.5 h-3.5" />}
-              >
-                {tr('Edit', 'កែប្រែ')}
-              </Button>
+              {!isSubMonitorMode && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleOpenEditSession(sessionDetail.session)}
+                  leftIcon={<Edit2 className="w-3.5 h-3.5" />}
+                >
+                  {tr('Edit', 'កែប្រែ')}
+                </Button>
+              )}
 
-              {sessionDetail.session.status === 'ACTIVE' && (
+              {!isSubMonitorMode && sessionDetail.session.status === 'ACTIVE' && (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -612,14 +697,16 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                 </Button>
               )}
 
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => setSessionToDelete(sessionDetail.session)}
-                leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-              >
-                {tr('Delete', 'លុប')}
-              </Button>
+              {!isSubMonitorMode && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setSessionToDelete(sessionDetail.session)}
+                  leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                >
+                  {tr('Delete', 'លុប')}
+                </Button>
+              )}
 
               {sessionDetail.session.status === 'ACTIVE' && (
                 <Button
@@ -670,7 +757,7 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                   >
                     {tr('View Make-Up', 'មើលម៉ោងសង')}
                   </Button>
-                ) : (
+                ) : !isSubMonitorMode ? (
                   <>
                     <Button
                       variant="primary"
@@ -690,7 +777,7 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                       {tr('Restore & Start QR', 'ស្ដារ និងបើក QR')}
                     </Button>
                   </>
-                )}
+                ) : null}
               </div>
             </div>
           )}
@@ -1122,11 +1209,22 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
         /* Sessions List Table View */
         <div className="space-y-6">
           <PageHeader
-            title={tr('Attendance Sessions', 'វគ្គវត្តមាន')}
-            subtitle={tr(
-              'Scheduled, active, and finalized lecture sessions organized by subject and date',
-              'វគ្គសិក្សាដែលបានកំណត់ សកម្ម និងបានបញ្ចប់ រៀបចំតាមមុខវិជ្ជា និងកាលបរិច្ឆេទ'
-            )}
+            title={
+              isSubMonitorMode
+                ? tr('Class Duty · Attendance Sessions', 'ភារកិច្ចអនុប្រធានថ្នាក់ · វគ្គវត្តមាន')
+                : tr('Attendance Sessions', 'វគ្គវត្តមាន')
+            }
+            subtitle={
+              isSubMonitorMode
+                ? tr(
+                    'Sub-Monitor Mode: Start QR, view live roster, override attendance, review GPS flags, and finalize sessions. All changes are logged under your name.',
+                    'មុខងារអនុប្រធានថ្នាក់៖ បើក QR មើលបញ្ជីវត្តមានផ្ទាល់ កែប្រែវត្តមាន ពិនិត្យ GPS និងបញ្ចប់វគ្គ។ រាល់ការកែប្រែត្រូវកត់ត្រាឈ្មោះរបស់អ្នក។'
+                  )
+                : tr(
+                    'Scheduled, active, and finalized lecture sessions organized by subject and date',
+                    'វគ្គសិក្សាដែលបានកំណត់ សកម្ម និងបានបញ្ចប់ រៀបចំតាមមុខវិជ្ជា និងកាលបរិច្ឆេទ'
+                  )
+            }
             actions={
               <Button
                 variant="primary"
@@ -1301,25 +1399,27 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                                   {tr('View Make-Up', 'មើលម៉ោងសង')}
                                 </Button>
                               ) : (
-                                <>
-                                  <Button
-                                    variant="primary"
-                                    size="xs"
-                                    onClick={() => setMakeUpTarget(s)}
-                                    leftIcon={<CalendarPlus className="w-3 h-3" />}
-                                  >
-                                    {tr('Make-Up', 'បង្រៀនសង')}
-                                  </Button>
-                                  <Button
-                                    variant="accent"
-                                    size="xs"
-                                    isLoading={restoringSessionId === s.id}
-                                    onClick={() => handleRestoreSession(s)}
-                                    leftIcon={<RotateCcw className="w-3 h-3" />}
-                                  >
-                                    {tr('Restore & Start QR', 'ស្ដារ និងបើក QR')}
-                                  </Button>
-                                </>
+                                !isSubMonitorMode && (
+                                  <>
+                                    <Button
+                                      variant="primary"
+                                      size="xs"
+                                      onClick={() => setMakeUpTarget(s)}
+                                      leftIcon={<CalendarPlus className="w-3 h-3" />}
+                                    >
+                                      {tr('Make-Up', 'បង្រៀនសង')}
+                                    </Button>
+                                    <Button
+                                      variant="accent"
+                                      size="xs"
+                                      isLoading={restoringSessionId === s.id}
+                                      onClick={() => handleRestoreSession(s)}
+                                      leftIcon={<RotateCcw className="w-3 h-3" />}
+                                    >
+                                      {tr('Restore & Start QR', 'ស្ដារ និងបើក QR')}
+                                    </Button>
+                                  </>
+                                )
                               )
                             ) : (
                               <button
@@ -1337,20 +1437,24 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                             >
                               {tr('Roster', 'បញ្ជីវត្តមាន')}
                             </Button>
-                            <button
-                              onClick={() => handleOpenEditSession(s)}
-                              className="p-1.5 text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B] rounded-lg transition-colors cursor-pointer"
-                              title={tr('Edit Session Details', 'កែប្រែព័ត៌មានវគ្គ')}
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => setSessionToDelete(s)}
-                              className="p-1.5 text-[#94A3B8] hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
-                              title={tr('Delete Session', 'លុបវគ្គសិក្សា')}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {!isSubMonitorMode && (
+                              <>
+                                <button
+                                  onClick={() => handleOpenEditSession(s)}
+                                  className="p-1.5 text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B] rounded-lg transition-colors cursor-pointer"
+                                  title={tr('Edit Session Details', 'កែប្រែព័ត៌មានវគ្គ')}
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => setSessionToDelete(s)}
+                                  className="p-1.5 text-[#94A3B8] hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+                                  title={tr('Delete Session', 'លុបវគ្គសិក្សា')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1395,6 +1499,7 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                       const slots = parseScheduleSlots(sub.schedule, sub.room, sub.periods);
                       setCreateBothPeriods(slots.length >= 2);
                       setAutoSyncBothPeriods(slots.length >= 2);
+                      setNewRoom(slots[0]?.room || sub.room || '');
                       if (slots.length > 0 && slots[0].startTime < slots[0].endTime) {
                         setNewStartTime(slots[0].startTime);
                         setNewEndTime(slots[0].endTime);
@@ -1432,17 +1537,31 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#94A3B8] mb-1">
-                  {tr('Session Date', 'កាលបរិច្ឆេទវគ្គ')} <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={newDate}
-                  onChange={(e) => setNewDate(e.target.value)}
-                  className="w-full text-xs p-2.5 bg-[#1E293B] border border-[#263247] rounded-xl text-[#F8FAFC] focus:border-[#3B82F6] focus:outline-none"
-                />
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-[#94A3B8] mb-1">
+                    {tr('Session Date', 'កាលបរិច្ឆេទវគ្គ')} <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={newDate}
+                    onChange={(e) => setNewDate(e.target.value)}
+                    className="w-full text-xs p-2.5 bg-[#1E293B] border border-[#263247] rounded-xl text-[#F8FAFC] focus:border-[#3B82F6] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#94A3B8] mb-1">
+                    {tr('Room', 'បន្ទប់')}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={tr('e.g. G-101', 'ឧ. G-101')}
+                    value={newRoom}
+                    onChange={(e) => setNewRoom(e.target.value)}
+                    className="w-full text-xs p-2.5 bg-[#1E293B] border border-[#263247] rounded-xl text-[#F8FAFC] focus:border-[#3B82F6] focus:outline-none placeholder-slate-600"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -1497,7 +1616,18 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                   <option value={30}>{tr('30 Seconds (Strict Security)', '៣០ វិនាទី (សុវត្ថិភាពតឹងរ៉ឹង)')}</option>
                   <option value={45}>{tr('45 Seconds (Standard Recommended)', '៤៥ វិនាទី (ស្តង់ដារណែនាំ)')}</option>
                   <option value={60}>{tr('60 Seconds (Large Auditoriums)', '៦០ វិនាទី (សាលធំ)')}</option>
+                  <option value={300}>{tr('5 Minutes (Telegram QR Friendly)', '៥ នាទី (ងាយស្រួលផ្ញើ Telegram)')}</option>
+                  <option value={600}>{tr('10 Minutes (Telegram QR Friendly)', '១០ នាទី (ងាយស្រួលផ្ញើ Telegram)')}</option>
+                  <option value={0}>{tr('No Auto-Rotate (Valid until Closed · Telegram)', 'មិនប្តូរស្វ័យប្រវត្តិ (ប្រើរហូតបិទវគ្គ · Telegram)')}</option>
                 </select>
+                {(newRotationInterval === 0 || newRotationInterval >= 300) && (
+                  <p className="text-[11px] text-[#00C896] mt-1">
+                    {tr(
+                      'Best for sharing QR in Telegram. Pair with GPS "Flag for Review" and 1-Device Lock (always on).',
+                      'ល្អសម្រាប់ផ្ញើ QR ក្នុង Telegram។ សូមប្រើរួមជាមួយ GPS "ដាក់សញ្ញាត្រួតពិនិត្យ" និងការចាក់សោ ១ ឧបករណ៍។'
+                    )}
+                  </p>
+                )}
               </div>
 
               {/* Dual-Period P1 & P2 Setup */}
@@ -1544,36 +1674,40 @@ export const MonitorSessionsView: React.FC<MonitorSessionsViewProps> = ({
                   </label>
                 )}
 
-                <label className="flex items-start gap-2.5 pt-2 border-t border-[#263247]/60 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={createAsCancelled}
-                    onChange={(e) => setCreateAsCancelled(e.target.checked)}
-                    className="mt-0.5 rounded border-[#263247] bg-[#1E293B] text-[#F59E0B]"
-                  />
-                  <div className="text-xs">
-                    <div className="font-semibold text-[#F59E0B]">
-                      {tr('Mark as Cancelled / Lecturer Leave (No Class)', 'កត់ត្រាថាផ្អាកការបង្រៀន (សាស្ត្រាចារ្យសុំច្បាប់)')}
-                    </div>
-                    <div className="text-[11px] text-[#94A3B8]">
-                      {tr(
-                        'Skips QR code generation and excludes this session from attendance percentages.',
-                        'មិនបង្កើតកូដ QR និងមិនរាប់បញ្ចូលក្នុងអត្រាវត្តមាននិស្សិតទេ។'
-                      )}
-                    </div>
-                  </div>
-                </label>
+                {!isSubMonitorMode && (
+                  <>
+                    <label className="flex items-start gap-2.5 pt-2 border-t border-[#263247]/60 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={createAsCancelled}
+                        onChange={(e) => setCreateAsCancelled(e.target.checked)}
+                        className="mt-0.5 rounded border-[#263247] bg-[#1E293B] text-[#F59E0B]"
+                      />
+                      <div className="text-xs">
+                        <div className="font-semibold text-[#F59E0B]">
+                          {tr('Mark as Cancelled / Lecturer Leave (No Class)', 'កត់ត្រាថាផ្អាកការបង្រៀន (សាស្ត្រាចារ្យសុំច្បាប់)')}
+                        </div>
+                        <div className="text-[11px] text-[#94A3B8]">
+                          {tr(
+                            'Skips QR code generation and excludes this session from attendance percentages.',
+                            'មិនបង្កើតកូដ QR និងមិនរាប់បញ្ចូលក្នុងអត្រាវត្តមាននិស្សិតទេ។'
+                          )}
+                        </div>
+                      </div>
+                    </label>
 
-                {createAsCancelled && (
-                  <div className="pl-5 pt-1">
-                    <input
-                      type="text"
-                      value={createCancelReason}
-                      onChange={(e) => setCreateCancelReason(e.target.value)}
-                      placeholder={tr('Reason (e.g. Lecturer on leave)', 'មូលហេតុ (ឧ. សាស្ត្រាចារ្យសុំច្បាប់)')}
-                      className="w-full text-xs p-2 bg-[#1E293B] border border-[#263247] rounded-lg text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none"
-                    />
-                  </div>
+                    {createAsCancelled && (
+                      <div className="pl-5 pt-1">
+                        <input
+                          type="text"
+                          value={createCancelReason}
+                          onChange={(e) => setCreateCancelReason(e.target.value)}
+                          placeholder={tr('Reason (e.g. Lecturer on leave)', 'មូលហេតុ (ឧ. សាស្ត្រាចារ្យសុំច្បាប់)')}
+                          className="w-full text-xs p-2 bg-[#1E293B] border border-[#263247] rounded-lg text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 

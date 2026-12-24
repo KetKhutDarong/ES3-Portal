@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api, SessionItem } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.js';
-import { Camera, KeyRound, X, AlertTriangle, Check, CheckCircle2, Upload } from 'lucide-react';
+import { Camera, KeyRound, X, AlertTriangle, Check, CheckCircle2, Upload, MapPin } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Html5Qrcode } from 'html5-qrcode';
 import { Button } from './common/Button.js';
@@ -29,6 +29,8 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
   } | null>(null);
 
   const [scanResult, setScanResult] = useState<CheckinReceiptData | null>(null);
+  const [flaggedFlags, setFlaggedFlags] = useState<Array<{ code: string; label: string }>>([]);
+  const [pendingSessionInfo, setPendingSessionInfo] = useState<SessionItem | null>(null);
   const [showFullReceipt, setShowFullReceipt] = useState<boolean>(false);
 
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -166,6 +168,31 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
     }
   };
 
+  useEffect(() => {
+    const targetId = pendingScan?.sessionId;
+    if (!targetId) {
+      setPendingSessionInfo(null);
+      return;
+    }
+    const existing = activeSessions.find((s) => s.id === targetId);
+    if (existing) {
+      setPendingSessionInfo(existing);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getSessionDetail(targetId)
+      .then((detailRes) => {
+        if (!cancelled && detailRes.success && detailRes.session) {
+          setPendingSessionInfo(detailRes.session);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingScan?.sessionId, activeSessions]);
+
   const handleConfirmCheckin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!pendingScan) return;
@@ -184,12 +211,17 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
     secretCode?: string,
     source: CheckinSource = 'QR_SCAN'
   ) => {
+    // Capture geolocation synchronously inside the user tap so iOS Safari reliably shows the Allow Location prompt
+    let targetSession =
+      activeSessions.find((s) => s.id === sessionId) ||
+      (pendingSessionInfo?.id === sessionId ? pendingSessionInfo : undefined);
+    const gpsPromise = targetSession?.gpsCheckEnabled ? getCurrentLocationSafe(8000) : null;
+
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
       await stopCamera();
       const deviceId = getOrCreateDeviceId();
-      let targetSession = activeSessions.find((s) => s.id === sessionId);
       if (!targetSession) {
         try {
           const detailRes = await api.getSessionDetail(sessionId);
@@ -203,7 +235,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       let location: GpsLocationPayload | null = null;
 
       if (targetSession?.gpsCheckEnabled) {
-        const gpsRes = await getCurrentLocationSafe(8000);
+        const gpsRes = await (gpsPromise || getCurrentLocationSafe(8000));
         location = gpsRes.location;
         if (!location && targetSession.gpsCheckMode === 'STRICT') {
           const msg = tr(
@@ -233,6 +265,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       }
 
       if (res.success) {
+        setFlaggedFlags(Array.isArray(res.antiProxyFlags) ? res.antiProxyFlags : []);
         setScanResult({
           receiptCode: res.receiptCode || `RCPT-${sessionId.slice(-8).toUpperCase()}`,
           status: (res.record?.status as any) || 'PRESENT',
@@ -284,11 +317,17 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
 
   const resetScanner = () => {
     setPendingScan(null);
+    setPendingSessionInfo(null);
     setScanResult(null);
+    setFlaggedFlags([]);
     setErrorMessage(null);
     setSecretCodeInput('');
     setShowFullReceipt(false);
   };
+
+  const pendingGpsSession =
+    activeSessions.find((s) => s.id === pendingScan?.sessionId) ||
+    (pendingSessionInfo?.id === pendingScan?.sessionId ? pendingSessionInfo : undefined);
 
   const displayName =
     language === 'km'
@@ -366,6 +405,23 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                   <p className="text-xs text-[#94A3B8] mt-1">
                     {scanResult.message || tr('Status: Present (Pr)', 'ស្ថានភាព៖ មានវត្តមាន (Pr)')}
                   </p>
+                  {scanResult.reviewStatus === 'FLAGGED' && flaggedFlags.length > 0 && (
+                    <div className="mt-3 p-3 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-left space-y-1">
+                      {flaggedFlags.map((flag, i) => (
+                        <div key={`${flag.code}-${i}`} className="text-[11px] text-[#FCD34D] flex items-start gap-2">
+                          <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#F59E0B]" />
+                          <span>
+                            {flag.code === 'GPS_UNAVAILABLE'
+                              ? tr(
+                                  'Location was not shared. Next time, turn on Location Services and tap "Allow" when your browser asks (iPhone: Settings → Privacy → Location Services → Safari).',
+                                  'ទីតាំងមិនត្រូវបានចែករំលែកទេ។ លើកក្រោយ សូមបើក Location Services ហើយចុច «Allow» ពេល Browser សួរ (iPhone: Settings → Privacy → Location Services → Safari)។'
+                                )
+                              : flag.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="pt-2 flex flex-col gap-2">
                   <Button
@@ -420,6 +476,18 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                 required
                 autoFocus
               />
+
+              {pendingGpsSession?.gpsCheckEnabled && (
+                <div className="p-2.5 rounded-xl bg-[#3B82F6]/10 border border-[#3B82F6]/30 text-[11px] text-[#93C5FD] flex items-start gap-2 text-left">
+                  <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#3B82F6]" />
+                  <span>
+                    {tr(
+                      'GPS classroom check is ON. Tap "Allow" when your phone asks to share Location.',
+                      'វគ្គនេះបើកផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមចុច «Allow» ពេលទូរស័ព្ទសួរសុំទីតាំង។'
+                    )}
+                  </span>
+                </div>
+              )}
 
               {errorMessage && (
                 <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-300">

@@ -709,6 +709,7 @@ export async function getStudentsDirectory(req, res) {
         profilePicture: stu.profilePicture || null,
         accountStatus: stu.accountStatus || (stu.isActive === false ? 'DEACTIVATED' : (stu.passwordHash ? 'ACTIVE' : 'PENDING_ACTIVATION')),
         isActive: stu.isActive !== false,
+        isSubMonitor: Boolean(stu.isSubMonitor),
         mustChangePassword: Boolean(stu.mustChangePassword),
         activatedAt: stu.activatedAt || null,
         invitationDeliveryStatus: stu.invitationDeliveryStatus || 'NONE',
@@ -1057,6 +1058,62 @@ export async function toggleStudentStatus(req, res) {
       message: `Student account is now ${newAccountStatus === 'DEACTIVATED' ? 'Deactivated' : 'Active'}.`,
       isActive: newIsActive,
       accountStatus: newAccountStatus,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+export async function toggleStudentSubMonitor(req, res) {
+  try {
+    const { id } = req.params;
+    const student = db.findUserById(id);
+    if (!student || student.role !== ROLES.STUDENT) {
+      return res.status(404).json({ success: false, message: 'Student account not found.' });
+    }
+
+    const nextVal =
+      typeof req.body?.isSubMonitor === 'boolean'
+        ? req.body.isSubMonitor
+        : !Boolean(student.isSubMonitor);
+
+    if (nextVal && (student.isActive === false || student.accountStatus === 'DEACTIVATED' || student.accountStatus === 'SUSPENDED')) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot assign Sub-Monitor access to a deactivated or suspended student account.',
+      });
+    }
+
+    db.updateUser(id, {
+      isSubMonitor: nextVal,
+      updatedAt: new Date().toISOString(),
+    });
+    await db.flush();
+
+    db.addAuditLog({
+      id: `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      action: nextVal ? 'SUB_MONITOR_GRANTED' : 'SUB_MONITOR_REVOKED',
+      actorId: req.user.id,
+      changedById: req.user.id,
+      changedByName: req.user.name,
+      targetStudentId: id,
+      studentId: id,
+      studentName: student.nameEnglish || student.name || id,
+      previousStatus: Boolean(student.isSubMonitor) ? 'SUB_MONITOR' : 'STUDENT',
+      newStatus: nextVal ? 'SUB_MONITOR' : 'STUDENT',
+      reason: nextVal
+        ? 'Granted Sub-Monitor classroom-duty access (QR, Live Roster, Manual Override, Flag Review, Finalize) by Class Monitor.'
+        : 'Revoked Sub-Monitor classroom-duty access by Class Monitor.',
+      timestamp: new Date().toISOString(),
+    });
+    await db.flush();
+
+    res.json({
+      success: true,
+      message: nextVal
+        ? `${student.nameEnglish || student.name} is now assigned as Sub-Monitor.`
+        : `Sub-Monitor access removed for ${student.nameEnglish || student.name}.`,
+      isSubMonitor: nextVal,
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

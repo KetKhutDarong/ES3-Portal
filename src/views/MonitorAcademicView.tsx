@@ -463,11 +463,21 @@ export const MonitorAcademicView: React.FC<MonitorAcademicViewProps> = ({
 
   const handleSaveSemester = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!semName || !semStartDate || !semEndDate) {
+    if (!semName.trim() || !semStartDate || !semEndDate) {
       showToast(
         tr(
           'Name, start date, and end date are required.',
           'ឈ្មោះ កាលបរិច្ឆេទចាប់ផ្តើម និងកាលបរិច្ឆេទបញ្ចប់គឺត្រូវការជាចាំបាច់។'
+        ),
+        'error'
+      );
+      return;
+    }
+    if (semStartDate >= semEndDate) {
+      showToast(
+        tr(
+          'Semester end date must be after the start date.',
+          'កាលបរិច្ឆេទបញ្ចប់ឆមាសត្រូវតែក្រោយកាលបរិច្ឆេទចាប់ផ្តើម។'
         ),
         'error'
       );

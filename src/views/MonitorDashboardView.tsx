@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { api, SessionItem } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.js';
 import { getLocalDateStr } from '../utils/schedule.js';
+import type { CreateSessionPrefill } from './MonitorSessionsView.js';
 import {
   Users,
   Calendar,
@@ -41,17 +42,18 @@ import { generateAttendancePdf } from '../utils/exportPdf.js';
 interface MonitorDashboardViewProps {
   onNavigate: (tab: string, contextId?: string) => void;
   onOpenCreateSession: () => void;
+  onStartScheduledSession: (prefill: CreateSessionPrefill) => void;
 }
 
 export const MonitorDashboardView: React.FC<MonitorDashboardViewProps> = ({
   onNavigate,
   onOpenCreateSession,
+  onStartScheduledSession,
 }) => {
   const { showToast, language, tr } = useAuth();
   const [overviewData, setOverviewData] = useState<any | null>(null);
   const [activeSessions, setActiveSessions] = useState<SessionItem[]>([]);
   const [projectorSessionId, setProjectorSessionId] = useState<string | null>(null);
-  const [startingSubjectId, setStartingSubjectId] = useState<string | null>(null);
   const [cancelTargetSub, setCancelTargetSub] = useState<any | null>(null);
   const [cancelReason, setCancelReason] = useState<string>('');
   const [cancelBothPeriods, setCancelBothPeriods] = useState<boolean>(true);
@@ -155,51 +157,29 @@ export const MonitorDashboardView: React.FC<MonitorDashboardViewProps> = ({
   const recentActivity = overviewData?.recentActivity || [];
   const subjectAttendance = overviewData?.subjectAttendance || [];
 
-  const handleQuickStartScheduledSubject = async (sub: any) => {
-    try {
-      setStartingSubjectId(sub.id);
-      const slots = Array.isArray(sub.slots) ? sub.slots : [];
-      const firstSlot = slots.length > 0 ? slots[0] : null;
-      const hasMultipleSlots = slots.length >= 2;
-      const startTime = firstSlot?.startTime || '17:30';
-      let endTime = firstSlot?.endTime || '19:00';
-      if (startTime >= endTime) {
-        const [h, m] = startTime.split(':').map(Number);
-        const endTotal = Math.min(23 * 60 + 59, (h || 0) * 60 + (m || 0) + 90);
-        endTime = `${String(Math.floor(endTotal / 60)).padStart(2, '0')}:${String(endTotal % 60).padStart(2, '0')}`;
-      }
-
-      const res = await api.createSession({
-        subjectId: sub.id,
-        semesterId: sub.semesterId,
-        sessionDate: overviewData?.todayDate || getLocalDateStr(),
-        startTime,
-        endTime,
-        room: firstSlot?.room || sub.room || 'TBA',
-        topic: `${sub.name} — Scheduled Lecture`,
-        rotationIntervalSeconds: 45,
-        createBothPeriods: hasMultipleSlots,
-        autoSyncLinkedSessions: hasMultipleSlots,
-      });
-
-      if (res.success && res.session?.id) {
-        showToast(
-          hasMultipleSlots
-            ? tr(
-                `Live P1 & P2 sessions started for ${sub.code}. 1 QR scan marks both Present.`,
-                `បានបើកវគ្គ P1 និង P2 សម្រាប់ ${sub.code}។ ស្កេន QR ១ ដងកត់ទាំងពីរជាវត្តមាន។`
-              )
-            : tr(`Live attendance session started for ${sub.code}.`, `បានបើកវគ្គវត្តមានផ្ទាល់សម្រាប់ ${sub.code} ដោយជោគជ័យ។`),
-          'success'
-        );
-        await loadData();
-        setProjectorSessionId(res.session.id);
-      }
-    } catch (err: any) {
-      showToast(err.message || tr('Failed to start session.', 'បរាជ័យក្នុងការបើកវគ្គសិក្សា។'), 'error');
-    } finally {
-      setStartingSubjectId(null);
+  const handleQuickStartScheduledSubject = (sub: any) => {
+    const slots = Array.isArray(sub.slots) ? sub.slots : [];
+    const firstSlot = slots.length > 0 ? slots[0] : null;
+    const hasMultipleSlots = slots.length >= 2;
+    const startTime = firstSlot?.startTime || '17:30';
+    let endTime = firstSlot?.endTime || '19:00';
+    if (startTime >= endTime) {
+      const [h, m] = startTime.split(':').map(Number);
+      const endTotal = Math.min(23 * 60 + 59, (h || 0) * 60 + (m || 0) + 90);
+      endTime = `${String(Math.floor(endTotal / 60)).padStart(2, '0')}:${String(endTotal % 60).padStart(2, '0')}`;
     }
+
+    onStartScheduledSession({
+      subjectId: sub.id,
+      semesterId: sub.semesterId,
+      sessionDate: overviewData?.todayDate || getLocalDateStr(),
+      startTime,
+      endTime,
+      room: firstSlot?.room || sub.room || 'TBA',
+      topic: `${sub.name} — Scheduled Lecture`,
+      createBothPeriods: hasMultipleSlots,
+      autoSyncBothPeriods: hasMultipleSlots,
+    });
   };
 
   const handleOpenCancelSubject = (sub: any) => {
@@ -724,7 +704,6 @@ export const MonitorDashboardView: React.FC<MonitorDashboardViewProps> = ({
                       <Button
                         variant="accent"
                         size="xs"
-                        isLoading={startingSubjectId === sub.id}
                         onClick={() => handleQuickStartScheduledSubject(sub)}
                         leftIcon={<QrCode className="w-3 h-3" />}
                       >

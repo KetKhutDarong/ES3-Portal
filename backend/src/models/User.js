@@ -66,6 +66,11 @@ const userSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    isSubMonitor: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     major: {
       type: String,
       trim: true,

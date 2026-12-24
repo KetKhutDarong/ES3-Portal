@@ -8,6 +8,7 @@ export interface ApiUser {
   email: string;
   phone: string;
   role: 'CLASS_MONITOR' | 'STUDENT';
+  isSubMonitor?: boolean;
   gender?: string;
   department?: string;
   major?: string;
@@ -247,9 +248,14 @@ export interface HolidayItem {
 
 class ApiService {
   private authToken: string | null = null;
+  private onUnauthorized: ((message: string) => void) | null = null;
   private getCache = new Map<string, { expiresAt: number; data: any }>();
   private inFlightGets = new Map<string, Promise<any>>();
   private readonly CACHE_TTL_MS = 25000;
+
+  setUnauthorizedHandler(handler: ((message: string) => void) | null) {
+    this.onUnauthorized = handler;
+  }
 
   setAuthToken(token: string | null) {
     if (this.authToken !== token) {
@@ -328,7 +334,19 @@ class ApiService {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err: any = new Error(data.message || `Request failed with status ${res.status}`);
+        const msg = data.message || `Request failed with status ${res.status}`;
+        if (
+          res.status === 401 &&
+          this.authToken &&
+          this.onUnauthorized &&
+          !endpoint.startsWith('/api/auth/login') &&
+          !endpoint.startsWith('/api/auth/me') &&
+          !endpoint.startsWith('/api/auth/change-password') &&
+          !endpoint.startsWith('/api/auth/complete-password-change')
+        ) {
+          this.onUnauthorized(msg);
+        }
+        const err: any = new Error(msg);
         err.status = res.status;
         if (data.code) err.code = data.code;
         throw err;
@@ -1175,6 +1193,17 @@ class ApiService {
       accountStatus?: string;
     }>(`/api/students/${id}/status`, {
       method: 'PATCH',
+    });
+  }
+
+  async toggleStudentSubMonitor(id: string, isSubMonitor?: boolean) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      isSubMonitor: boolean;
+    }>(`/api/students/${id}/sub-monitor`, {
+      method: 'PATCH',
+      body: JSON.stringify(typeof isSubMonitor === 'boolean' ? { isSubMonitor } : {}),
     });
   }
 

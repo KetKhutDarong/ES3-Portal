@@ -138,6 +138,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: tr('Student Profile', 'ព័ត៌មាននិស្សិត'),
       icon: <User className="w-4 h-4 shrink-0" />,
     },
+    ...(user.isSubMonitor
+      ? [
+          {
+            id: 'sub-monitor-sessions',
+            label: tr('Class Duty (QR)', 'បំពេញភារកិច្ច (QR)'),
+            icon: <ShieldCheck className="w-4 h-4 shrink-0 text-[#00C896]" />,
+          },
+        ]
+      : []),
   ];
 
   const navItems = isMonitor ? monitorNavItems : studentNavItems;

@@ -22,6 +22,7 @@ import {
   updateStudent,
   deleteStudent,
   toggleStudentStatus,
+  toggleStudentSubMonitor,
   resetStudentTemporaryPassword,
   resendInvitation,
   importStudents,
@@ -68,6 +69,7 @@ router.get('/students/:id', requireAuth, requireMonitor, getStudentById);
 router.put('/students/:id', requireAuth, requireMonitor, updateStudent);
 router.delete('/students/:id', requireAuth, requireMonitor, deleteStudent);
 router.patch('/students/:id/status', requireAuth, requireMonitor, toggleStudentStatus);
+router.patch('/students/:id/sub-monitor', requireAuth, requireMonitor, toggleStudentSubMonitor);
 router.post('/students/:id/reset-temporary-password', requireAuth, requireMonitor, resetStudentTemporaryPassword);
 router.post('/students/:id/resend-invitation', requireAuth, requireMonitor, resendInvitation);
 

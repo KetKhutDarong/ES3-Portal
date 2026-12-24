@@ -19,6 +19,7 @@ import {
   Send,
   KeyRound,
   RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   PageHeader,
@@ -186,6 +187,18 @@ export const MonitorStudentsView: React.FC = () => {
       }
     } catch (err: any) {
       showToast(err.message || tr('Failed to update student status', 'បរាជ័យក្នុងការធ្វើបច្ចុប្បន្នភាពស្ថានភាពនិស្សិត'), 'error');
+    }
+  };
+
+  const handleToggleSubMonitor = async (student: any) => {
+    try {
+      const res = await api.toggleStudentSubMonitor(student.id, !Boolean(student.isSubMonitor));
+      if (res.success) {
+        showToast(res.message || tr('Sub-Monitor access updated.', 'សិទ្ធិអនុប្រធានថ្នាក់ត្រូវបានកែប្រែ។'), 'success');
+        fetchStudents();
+      }
+    } catch (err: any) {
+      showToast(err.message || tr('Failed to update Sub-Monitor access', 'បរាជ័យក្នុងការកែប្រែសិទ្ធិអនុប្រធានថ្នាក់'), 'error');
     }
   };
 
@@ -460,8 +473,16 @@ export const MonitorStudentsView: React.FC = () => {
                           </div>
                         )}
                         <div>
-                          <div className="font-semibold text-[#F8FAFC]">
-                            {language === 'km' && stu.nameKhmer ? stu.nameKhmer : stu.nameEnglish || stu.name}
+                          <div className="font-semibold text-[#F8FAFC] flex flex-wrap items-center gap-1.5">
+                            <span>
+                              {language === 'km' && stu.nameKhmer ? stu.nameKhmer : stu.nameEnglish || stu.name}
+                            </span>
+                            {stu.isSubMonitor && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#00C896]/15 text-[#00C896] border border-[#00C896]/30">
+                                <ShieldCheck className="w-3 h-3" />
+                                {tr('Sub-Monitor', 'អនុប្រធាន')}
+                              </span>
+                            )}
                           </div>
                           {stu.nameKhmer && language !== 'km' && (
                             <div className="text-[11px] text-[#94A3B8] font-khmer">
@@ -543,6 +564,25 @@ export const MonitorStudentsView: React.FC = () => {
                           leftIcon={<Eye className="w-3.5 h-3.5 text-[#3B82F6]" />}
                         >
                           {tr('Profile', 'ប្រវត្តិរូប')}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => handleToggleSubMonitor(stu)}
+                          disabled={stu.isActive === false && !stu.isSubMonitor}
+                          title={
+                            stu.isSubMonitor
+                              ? tr('Remove Sub-Monitor classroom-duty access', 'ដកសិទ្ធិអនុប្រធានថ្នាក់')
+                              : tr('Assign as Sub-Monitor (QR, Roster, Override, Finalize)', 'តែងតាំងជាអនុប្រធានថ្នាក់ (QR បញ្ជីវត្តមាន កែប្រែ និងបិទវគ្គ)')
+                          }
+                          className={
+                            stu.isSubMonitor
+                              ? 'text-[#00C896] border-[#00C896]/40 hover:bg-[#00C896]/10'
+                              : 'text-[#94A3B8]'
+                          }
+                          leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
+                        >
+                          {stu.isSubMonitor ? tr('Sub-Mon', 'អនុប្រធាន') : tr('Make Sub', 'តែងតាំង')}
                         </Button>
                         <Button
                           variant="secondary"

@@ -47,6 +47,40 @@ export const StudentEditModal: React.FC<StudentEditModalProps> = ({
       setErrorMessage(tr('English Full Name and Student ID are required.', 'តម្រូវឱ្យបំពេញ ឈ្មោះពេញជាភាសាអង់គ្លេស និងលេខសម្គាល់និស្សិត។'));
       return;
     }
+    if (!/^[A-Za-z0-9-]{4,30}$/.test(studentId.trim())) {
+      setErrorMessage(
+        tr(
+          'Student ID must be 4–30 characters using letters, numbers, or hyphens only.',
+          'លេខសម្គាល់និស្សិតត្រូវមាន ៤–៣០ តួអក្សរ (អក្សរ លេខ ឬសញ្ញា - ប៉ុណ្ណោះ)។'
+        )
+      );
+      return;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (dateOfBirth.trim() && (dateOfBirth.trim() > todayIso || dateOfBirth.trim() < '1940-01-01')) {
+      setErrorMessage(
+        tr(
+          'Please enter a valid Date of Birth (cannot be in the future).',
+          'សូមបញ្ចូលថ្ងៃខែឆ្នាំកំណើតដែលត្រឹមត្រូវ (មិនអាចជាថ្ងៃអនាគតបានទេ)។'
+        )
+      );
+      return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setErrorMessage(
+        tr('Please enter a valid email address.', 'សូមបញ្ចូលអាសយដ្ឋានអ៊ីមែលដែលត្រឹមត្រូវ។')
+      );
+      return;
+    }
+    if (phone.trim() && !/^[+]?[0-9\s\-()]{8,20}$/.test(phone.trim())) {
+      setErrorMessage(
+        tr(
+          'Please enter a valid phone number (digits, spaces, +, or - only).',
+          'សូមបញ្ចូលលេខទូរស័ព្ទដែលត្រឹមត្រូវ (លេខ ដកឃ្លា + ឬ - ប៉ុណ្ណោះ)។'
+        )
+      );
+      return;
+    }
 
     try {
       setIsLoading(true);

@@ -53,6 +53,16 @@ export const MonitorAuditLogsView: React.FC = () => {
 
   const handleApplyFilters = (e: React.FormEvent) => {
     e.preventDefault();
+    if (startDate && endDate && startDate > endDate) {
+      showToast(
+        tr(
+          'End date cannot be before start date.',
+          'កាលបរិច្ឆេទបញ្ចប់មិនអាចមុនកាលបរិច្ឆេទចាប់ផ្តើមបានទេ។'
+        ),
+        'error'
+      );
+      return;
+    }
     fetchLogs(1);
   };
 

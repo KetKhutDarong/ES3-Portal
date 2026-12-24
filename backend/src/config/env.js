@@ -73,7 +73,7 @@ export const ENV = {
   NODE_ENV: process.env.NODE_ENV || 'development',
   MONGODB_URI: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/student_attendance_db',
   JWT_SECRET: process.env.JWT_SECRET || EPHEMERAL_JWT_SECRET,
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '12h',
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '30d',
   FRONTEND_URL: resolvedFrontendUrl,
 
   // Standard SMTP Configuration

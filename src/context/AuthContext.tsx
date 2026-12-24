@@ -1,20 +1,10 @@
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  useRef,
-} from "react";
-import { ApiUser, api } from "../services/api.js";
-import {
-  Language,
-  translations,
-  TranslationDictionary,
-} from "../i18n/translations.js";
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { ApiUser, api } from '../services/api.js';
+import { Language, translations, TranslationDictionary } from '../i18n/translations.js';
 
 interface ToastNotification {
   id: string;
-  type: "success" | "error" | "info";
+  type: 'success' | 'error' | 'info';
   message: string;
 }
 
@@ -31,35 +21,30 @@ interface AuthContextType {
   updateUser: (updatedUser: Partial<ApiUser>) => void;
   refreshUser: () => Promise<void>;
   toasts: ToastNotification[];
-  showToast: (message: string, type?: "success" | "error" | "info") => void;
+  showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   removeToast: (id: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<ApiUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [language, setLanguageState] = useState<Language>(
-    (localStorage.getItem("sams_lang") as Language) || "en",
+    (localStorage.getItem('sams_lang') as Language) || 'en'
   );
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   const sessionVersionRef = useRef<number>(0);
 
   const t = translations[language] || translations.en;
-  const tr = (en: string, km: string) => (language === "km" ? km : en);
+  const tr = (en: string, km: string) => (language === 'km' ? km : en);
 
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
-  const showToast = (
-    message: string,
-    type: "success" | "error" | "info" = "info",
-  ) => {
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     const id = `${Date.now()}-${Math.random()}`;
     setToasts((prev) => [...prev, { id, type, message }]);
     setTimeout(() => {
@@ -73,15 +58,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
-    localStorage.setItem("sams_lang", lang);
+    localStorage.setItem('sams_lang', lang);
   };
 
   const persistCachedUser = (u: ApiUser | null) => {
     try {
       if (u) {
-        localStorage.setItem("sams_auth_user", JSON.stringify(u));
+        localStorage.setItem('sams_auth_user', JSON.stringify(u));
       } else {
-        localStorage.removeItem("sams_auth_user");
+        localStorage.removeItem('sams_auth_user');
       }
     } catch {
       // Ignore storage quota errors
@@ -90,7 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const clearSessionLocal = () => {
     sessionVersionRef.current += 1;
-    localStorage.removeItem("sams_auth_token");
+    localStorage.removeItem('sams_auth_token');
     persistCachedUser(null);
     api.setAuthToken(null);
     setToken(null);
@@ -99,27 +84,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const login = (newToken: string, newUser: ApiUser) => {
     if (!newToken || !newUser) {
-      console.warn("Attempted login with missing token or user payload");
+      console.warn('Attempted login with missing token or user payload');
       return;
     }
     sessionVersionRef.current += 1;
-    localStorage.setItem("sams_auth_token", newToken);
+    localStorage.setItem('sams_auth_token', newToken);
     persistCachedUser(newUser);
     api.setAuthToken(newToken);
     setToken(newToken);
     setUser(newUser);
     const displayName =
-      language === "km"
-        ? newUser.nameKhmer ||
-          newUser.nameEnglish ||
-          newUser.name ||
-          "អ្នកប្រើប្រាស់"
-        : newUser.nameEnglish || newUser.name || "User";
+      language === 'km'
+        ? newUser.nameKhmer || newUser.nameEnglish || newUser.name || 'អ្នកប្រើប្រាស់'
+        : newUser.nameEnglish || newUser.name || 'User';
     showToast(
-      language === "km"
-        ? `សូមស្វាគមន៍ត្រឡប់មកវិញ, ${displayName}!`
-        : `Welcome back, ${displayName}!`,
-      "success",
+      language === 'km' ? `សូមស្វាគមន៍ត្រឡប់មកវិញ, ${displayName}!` : `Welcome back, ${displayName}!`,
+      'success'
     );
   };
 
@@ -128,22 +108,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     if (api.getAuthToken()) {
       void api.logout().catch(() => {});
     }
-    localStorage.removeItem("sams_auth_token");
+    localStorage.removeItem('sams_auth_token');
     persistCachedUser(null);
     api.setAuthToken(null);
     setToken(null);
     setUser(null);
     showToast(
-      language === "km" ? "បានចាកចេញដោយជោគជ័យ។" : "Signed out successfully.",
-      "info",
+      language === 'km' ? 'បានចាកចេញដោយជោគជ័យ។' : 'Signed out successfully.',
+      'info'
     );
   };
 
   const updateUser = (updatedUser: Partial<ApiUser>) => {
     setUser((prev) => {
-      const next = prev
-        ? { ...prev, ...updatedUser }
-        : (updatedUser as ApiUser);
+      const next = prev ? { ...prev, ...updatedUser } : (updatedUser as ApiUser);
       persistCachedUser(next);
       return next;
     });
@@ -178,7 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       ) {
         return;
       }
-      console.warn("Failed to fetch user session:", err);
+      console.warn('Failed to fetch user session:', err);
       if (err?.status === 401 || err?.status === 403) {
         clearSessionLocal();
       }
@@ -192,12 +170,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const hasExplicitTokenLink =
-      params.has("resetToken") ||
-      params.has("token") ||
-      params.has("activationToken") ||
-      params.has("invitationToken") ||
-      window.location.pathname.includes("activate") ||
-      window.location.pathname.includes("reset-password");
+      params.has('resetToken') ||
+      params.has('token') ||
+      params.has('activationToken') ||
+      params.has('invitationToken') ||
+      window.location.pathname.includes('activate') ||
+      window.location.pathname.includes('reset-password');
 
     // Do not hydrate or probe an old cached session while opening an activation or reset link
     if (hasExplicitTokenLink) {
@@ -206,8 +184,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    const storedToken = localStorage.getItem("sams_auth_token");
-    const storedUserRaw = localStorage.getItem("sams_auth_user");
+    const storedToken = localStorage.getItem('sams_auth_token');
+    const storedUserRaw = localStorage.getItem('sams_auth_user');
     if (storedToken) {
       api.setAuthToken(storedToken);
       setToken(storedToken);
@@ -225,6 +203,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     refreshUser();
   }, []);
+
+  useEffect(() => {
+    api.setUnauthorizedHandler(() => {
+      if (!api.getAuthToken()) return;
+      clearSessionLocal();
+      showToast(
+        language === 'km'
+          ? 'សម័យប្រើប្រាស់បានផុតកំណត់ ឬត្រូវបានចាកចេញពីឧបករណ៍ផ្សេង។ សូមចូលម្តងទៀត។'
+          : 'Your session expired or was signed out on another device. Please sign in again.',
+        'info'
+      );
+    });
+    return () => {
+      api.setUnauthorizedHandler(null);
+    };
+  }, [language]);
 
   return (
     <AuthContext.Provider
@@ -252,11 +246,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           <div
             key={toast.id}
             className={`pointer-events-auto p-3.5 rounded-lg border text-sm font-medium shadow-md transition-all duration-200 flex items-start justify-between gap-3 ${
-              toast.type === "success"
-                ? "bg-slate-900 border-slate-800 text-white"
-                : toast.type === "error"
-                  ? "bg-rose-950 border-rose-800 text-rose-100"
-                  : "bg-slate-900 border-slate-800 text-slate-100"
+              toast.type === 'success'
+                ? 'bg-slate-900 border-slate-800 text-white'
+                : toast.type === 'error'
+                ? 'bg-rose-950 border-rose-800 text-rose-100'
+                : 'bg-slate-900 border-slate-800 text-slate-100'
             }`}
           >
             <div className="flex-1 leading-snug">{toast.message}</div>
@@ -277,7 +271,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
+    throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
 };
