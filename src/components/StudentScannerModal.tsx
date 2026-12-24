@@ -1,26 +1,49 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { api, SessionItem } from '../services/api.js';
-import { useAuth } from '../context/AuthContext.js';
-import { Camera, KeyRound, X, AlertTriangle, Check, CheckCircle2, Upload, MapPin } from 'lucide-react';
-import confetti from 'canvas-confetti';
-import { Html5Qrcode } from 'html5-qrcode';
-import { Button } from './common/Button.js';
-import { CheckinReceiptCard, CheckinReceiptData } from './CheckinReceiptCard.js';
-import { parseQrPayload, CheckinSource } from '../utils/qrPayload.js';
-import { startCompatibleQrScanner, scanQrFromImageFile } from '../utils/qrScanner.js';
-import { getOrCreateDeviceId, getCurrentLocationSafe, GpsLocationPayload } from '../utils/deviceId.js';
+import React, { useState, useEffect, useRef } from "react";
+import { api, SessionItem } from "../services/api.js";
+import { useAuth } from "../context/AuthContext.js";
+import {
+  Camera,
+  KeyRound,
+  X,
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Upload,
+  MapPin,
+} from "lucide-react";
+import confetti from "canvas-confetti";
+import { Html5Qrcode } from "html5-qrcode";
+import { Button } from "./common/Button.js";
+import {
+  CheckinReceiptCard,
+  CheckinReceiptData,
+} from "./CheckinReceiptCard.js";
+import { parseQrPayload, CheckinSource } from "../utils/qrPayload.js";
+import {
+  startCompatibleQrScanner,
+  scanQrFromImageFile,
+} from "../utils/qrScanner.js";
+import {
+  getOrCreateDeviceId,
+  getCurrentLocationSafe,
+  queryGeolocationPermissionState,
+  GpsLocationPayload,
+} from "../utils/deviceId.js";
 
 interface StudentScannerModalProps {
   onClose: () => void;
   onSuccess: () => void;
 }
 
-export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClose, onSuccess }) => {
+export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
+  onClose,
+  onSuccess,
+}) => {
   const { user, showToast, tr, language } = useAuth();
-  const [activeTab, setActiveTab] = useState<'camera' | 'code'>('camera');
+  const [activeTab, setActiveTab] = useState<"camera" | "code">("camera");
   const [activeSessions, setActiveSessions] = useState<SessionItem[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
-  const [secretCodeInput, setSecretCodeInput] = useState<string>('');
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+  const [secretCodeInput, setSecretCodeInput] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [pendingScan, setPendingScan] = useState<{
     sessionId: string;
@@ -29,37 +52,144 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
   } | null>(null);
 
   const [scanResult, setScanResult] = useState<CheckinReceiptData | null>(null);
-  const [flaggedFlags, setFlaggedFlags] = useState<Array<{ code: string; label: string }>>([]);
-  const [pendingSessionInfo, setPendingSessionInfo] = useState<SessionItem | null>(null);
+  const [flaggedFlags, setFlaggedFlags] = useState<
+    Array<{ code: string; label: string }>
+  >([]);
+  const [pendingSessionInfo, setPendingSessionInfo] =
+    useState<SessionItem | null>(null);
   const [showFullReceipt, setShowFullReceipt] = useState<boolean>(false);
 
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState<number>(0);
   const [isScanningFile, setIsScanningFile] = useState<boolean>(false);
-  const qrRegionId = 'html5qr-code-full-region';
+  const [isLoadingSessions, setIsLoadingSessions] = useState<boolean>(true);
+
+  // Location preflight state (ask BEFORE opening camera when any active session uses GPS)
+  const [gpsStatus, setGpsStatus] = useState<
+    "idle" | "checking" | "granted" | "denied" | "unavailable"
+  >("idle");
+  const [gpsErrorCode, setGpsErrorCode] = useState<
+    "DENIED" | "TIMEOUT" | "POSITION_UNAVAILABLE" | "UNAVAILABLE" | null
+  >(null);
+  const [gpsSkippedForFlag, setGpsSkippedForFlag] = useState<boolean>(false);
+  const [cachedLocation, setCachedLocation] =
+    useState<GpsLocationPayload | null>(null);
+  const cachedLocationRef = useRef<{
+    location: GpsLocationPayload;
+    at: number;
+  } | null>(null);
+  const gpsAutoCheckedRef = useRef<boolean>(false);
+
+  const qrRegionId = "html5qr-code-full-region";
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const saveCachedLocation = (loc: GpsLocationPayload) => {
+    cachedLocationRef.current = { location: loc, at: Date.now() };
+    setCachedLocation(loc);
+  };
+
+  const getFreshCachedLocation = (): GpsLocationPayload | null => {
+    const entry = cachedLocationRef.current;
+    if (!entry) return null;
+    if (Date.now() - entry.at > 90_000) return null;
+    return entry.location;
+  };
+
+  const requestLocationAccess = async (
+    silentOnSuccess = false,
+  ): Promise<GpsLocationPayload | null> => {
+    // Call geolocation synchronously on the user tap so iOS Safari reliably shows the Allow Location prompt
+    const gpsPromise = getCurrentLocationSafe(10000);
+    setGpsStatus("checking");
+    setGpsErrorCode(null);
+
+    const res = await gpsPromise;
+    if (res.location) {
+      saveCachedLocation(res.location);
+      setGpsStatus("granted");
+      setGpsSkippedForFlag(false);
+      if (!silentOnSuccess) {
+        showToast(
+          tr(
+            "Location enabled! Opening QR scanner...",
+            "បានអនុញ្ញាតទីតាំង! កំពុងបើកកាមេរ៉ាស្កេន QR...",
+          ),
+          "success",
+        );
+      }
+      return res.location;
+    }
+
+    const code = res.error || "POSITION_UNAVAILABLE";
+    setGpsErrorCode(code);
+    if (code === "UNAVAILABLE") {
+      setGpsStatus("unavailable");
+    } else {
+      setGpsStatus("denied");
+    }
+    return null;
+  };
+
   // Load active sessions
   useEffect(() => {
+    setIsLoadingSessions(true);
     api
       .getSessions()
       .then((res) => {
         if (res.success) {
-          const actives = res.sessions.filter((s) => s.status === 'ACTIVE');
+          const actives = res.sessions.filter((s) => s.status === "ACTIVE");
           setActiveSessions(actives);
           if (actives.length > 0) {
             setSelectedSessionId(actives[0].id);
           }
         }
       })
-      .catch((err) => console.error(err));
+      .catch((err) => console.error(err))
+      .finally(() => setIsLoadingSessions(false));
   }, []);
 
-  // Initialize camera scanner when camera tab is active
+  const hasGpsActiveSession = activeSessions.some((s) => s.gpsCheckEnabled);
+  const hasStrictGpsSession = activeSessions.some(
+    (s) => s.gpsCheckEnabled && s.gpsCheckMode === "STRICT",
+  );
+  const needsLocationGate =
+    activeTab === "camera" &&
+    !scanResult &&
+    !pendingScan &&
+    hasGpsActiveSession &&
+    gpsStatus !== "granted" &&
+    (!gpsSkippedForFlag || hasStrictGpsSession);
+
+  // If browser already granted Location permission earlier, fetch GPS silently without an extra tap
   useEffect(() => {
-    if (activeTab !== 'camera' || scanResult || pendingScan) {
+    if (!hasGpsActiveSession || gpsAutoCheckedRef.current) return;
+    gpsAutoCheckedRef.current = true;
+    let cancelled = false;
+    queryGeolocationPermissionState().then((perm) => {
+      if (cancelled) return;
+      if (perm === "granted") {
+        void requestLocationAccess(true);
+      } else if (perm === "denied") {
+        setGpsErrorCode("DENIED");
+        setGpsStatus("denied");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasGpsActiveSession]);
+
+  // Initialize camera scanner only after sessions load and location gate (if required) is satisfied
+  useEffect(() => {
+    if (
+      activeTab !== "camera" ||
+      scanResult ||
+      pendingScan ||
+      isLoadingSessions ||
+      needsLocationGate
+    ) {
       stopCamera();
       return;
     }
@@ -86,16 +216,16 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
           {
             fps: 10,
             aspectRatio: 1.0,
-          }
+          },
         );
       } catch (err: any) {
         if (isMounted) {
           setCameraError(
             err.message ||
               tr(
-                'Unable to access camera. Please allow camera permissions or enter the 6-digit Secret Code manually.',
-                'មិនអាចបើកកាមេរ៉ាបានទេ។ សូមអនុញ្ញាតសិទ្ធិកាមេរ៉ា ឬបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់ដោយផ្ទាល់។'
-              )
+                "Unable to access camera. Please allow camera permissions or enter the 6-digit Secret Code manually.",
+                "មិនអាចបើកកាមេរ៉ាបានទេ។ សូមអនុញ្ញាតសិទ្ធិកាមេរ៉ា ឬបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់ដោយផ្ទាល់។",
+              ),
           );
         }
       }
@@ -108,7 +238,14 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       clearTimeout(timeout);
       stopCamera();
     };
-  }, [activeTab, scanResult, pendingScan, retryKey]);
+  }, [
+    activeTab,
+    scanResult,
+    pendingScan,
+    isLoadingSessions,
+    needsLocationGate,
+    retryKey,
+  ]);
 
   const stopCamera = async () => {
     if (html5QrCodeRef.current) {
@@ -118,7 +255,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
         }
         html5QrCodeRef.current.clear();
       } catch (err) {
-        console.warn('Error stopping scanner:', err);
+        console.warn("Error stopping scanner:", err);
       }
       html5QrCodeRef.current = null;
     }
@@ -130,7 +267,10 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       const parsed = parseQrPayload(text);
 
       if (!parsed || !parsed.sessionId) {
-        showToast(tr('Invalid QR Code format.', 'ទម្រង់កូដ QR មិនត្រឹមត្រូវ។'), 'error');
+        showToast(
+          tr("Invalid QR Code format.", "ទម្រង់កូដ QR មិនត្រឹមត្រូវ។"),
+          "error",
+        );
         return;
       }
 
@@ -138,16 +278,19 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
         parsed.sessionId,
         parsed.qrSecret,
         parsed.embeddedCode,
-        parsed.source || 'QR_SCAN'
+        parsed.source || "QR_SCAN",
       );
     } catch (err: any) {
-      showToast(err.message || tr('Verification failed.', 'ការផ្ទៀងផ្ទាត់បរាជ័យ។'), 'error');
+      showToast(
+        err.message || tr("Verification failed.", "ការផ្ទៀងផ្ទាត់បរាជ័យ។"),
+        "error",
+      );
     }
   };
 
   const handleQrFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    e.target.value = '';
+    e.target.value = "";
     if (!file) return;
 
     try {
@@ -158,11 +301,11 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       await handleQrDecoded(decodedText);
     } catch {
       const msg = tr(
-        'No valid QR code found in that photo. Try a clearer photo or enter the 6-digit Secret Code.',
-        'រកមិនឃើញកូដ QR ត្រឹមត្រូវក្នុងរូបភាពនោះទេ។ សូមថតឱ្យច្បាស់ ឬបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់។'
+        "No valid QR code found in that photo. Try a clearer photo or enter the 6-digit Secret Code.",
+        "រកមិនឃើញកូដ QR ត្រឹមត្រូវក្នុងរូបភាពនោះទេ។ សូមថតឱ្យច្បាស់ ឬបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់។",
       );
       setErrorMessage(msg);
-      showToast(msg, 'error');
+      showToast(msg, "error");
     } finally {
       setIsScanningFile(false);
     }
@@ -201,7 +344,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
       pendingScan.sessionId,
       pendingScan.qrSecret,
       secretCodeInput.trim() || undefined,
-      pendingScan.source || 'QR_SCAN'
+      pendingScan.source || "QR_SCAN",
     );
   };
 
@@ -209,13 +352,17 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
     sessionId: string,
     qrSecret?: string,
     secretCode?: string,
-    source: CheckinSource = 'QR_SCAN'
+    source: CheckinSource = "QR_SCAN",
   ) => {
-    // Capture geolocation synchronously inside the user tap so iOS Safari reliably shows the Allow Location prompt
+    // Reuse fresh pre-captured GPS fix, or request location synchronously inside the user tap
     let targetSession =
       activeSessions.find((s) => s.id === sessionId) ||
       (pendingSessionInfo?.id === sessionId ? pendingSessionInfo : undefined);
-    const gpsPromise = targetSession?.gpsCheckEnabled ? getCurrentLocationSafe(8000) : null;
+    const freshLoc = getFreshCachedLocation();
+    const gpsPromise =
+      targetSession?.gpsCheckEnabled && !freshLoc
+        ? getCurrentLocationSafe(8000)
+        : null;
 
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -232,46 +379,69 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
           // Proceed normally; backend enforces GPS_REQUIRED if needed
         }
       }
-      let location: GpsLocationPayload | null = null;
+      let location: GpsLocationPayload | null = freshLoc;
 
       if (targetSession?.gpsCheckEnabled) {
-        const gpsRes = await (gpsPromise || getCurrentLocationSafe(8000));
-        location = gpsRes.location;
-        if (!location && targetSession.gpsCheckMode === 'STRICT') {
+        if (!location) {
+          const gpsRes = await (gpsPromise || getCurrentLocationSafe(8000));
+          location = gpsRes.location;
+          if (location) {
+            saveCachedLocation(location);
+            setGpsStatus("granted");
+          }
+        }
+        if (!location && targetSession.gpsCheckMode === "STRICT") {
           const msg = tr(
-            'Location verification is required for this session. Please allow location access and try again.',
-            'វគ្គសិក្សានេះតម្រូវឱ្យផ្ទៀងផ្ទាត់ទីតាំង។ សូមអនុញ្ញាតទីតាំង (Location) ហើយព្យាយាមម្តងទៀត។'
+            "Location verification is required for this session. Please allow location access and try again.",
+            "វគ្គសិក្សានេះតម្រូវឱ្យផ្ទៀងផ្ទាត់ទីតាំង។ សូមអនុញ្ញាតទីតាំង (Location) ហើយព្យាយាមម្តងទៀត។",
           );
           setErrorMessage(msg);
-          showToast(msg, 'error');
+          showToast(msg, "error");
           return;
         }
       }
 
       let res;
       try {
-        res = await api.studentCheckin(sessionId, qrSecret, secretCode, source, { deviceId, location });
+        res = await api.studentCheckin(
+          sessionId,
+          qrSecret,
+          secretCode,
+          source,
+          { deviceId, location },
+        );
       } catch (firstErr: any) {
-        if (firstErr?.code === 'GPS_REQUIRED' && !location) {
+        if (firstErr?.code === "GPS_REQUIRED" && !location) {
           const retryGps = await getCurrentLocationSafe(9000);
           if (!retryGps.location) throw firstErr;
-          res = await api.studentCheckin(sessionId, qrSecret, secretCode, source, {
-            deviceId,
-            location: retryGps.location,
-          });
+          saveCachedLocation(retryGps.location);
+          setGpsStatus("granted");
+          res = await api.studentCheckin(
+            sessionId,
+            qrSecret,
+            secretCode,
+            source,
+            {
+              deviceId,
+              location: retryGps.location,
+            },
+          );
         } else {
           throw firstErr;
         }
       }
 
       if (res.success) {
-        setFlaggedFlags(Array.isArray(res.antiProxyFlags) ? res.antiProxyFlags : []);
+        setFlaggedFlags(
+          Array.isArray(res.antiProxyFlags) ? res.antiProxyFlags : [],
+        );
         setScanResult({
-          receiptCode: res.receiptCode || `RCPT-${sessionId.slice(-8).toUpperCase()}`,
-          status: (res.record?.status as any) || 'PRESENT',
+          receiptCode:
+            res.receiptCode || `RCPT-${sessionId.slice(-8).toUpperCase()}`,
+          status: (res.record?.status as any) || "PRESENT",
           alreadyRecorded: res.alreadyRecorded,
           message: res.message,
-          studentName: displayName || tr('Student', 'និស្សិត'),
+          studentName: displayName || tr("Student", "និស្សិត"),
           studentId: user?.studentId,
           subjectCode: res.subjectCode,
           subjectName: res.subjectName,
@@ -286,7 +456,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
           reviewStatus: res.reviewStatus,
         });
 
-        if (!res.alreadyRecorded && res.reviewStatus !== 'FLAGGED') {
+        if (!res.alreadyRecorded && res.reviewStatus !== "FLAGGED") {
           confetti({
             particleCount: 90,
             spread: 70,
@@ -295,8 +465,13 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
         }
       }
     } catch (err: any) {
-      setErrorMessage(err.message || tr('Check-in failed.', 'ការកត់វត្តមានបរាជ័យ។'));
-      showToast(err.message || tr('Check-in failed.', 'ការកត់វត្តមានបរាជ័យ។'), 'error');
+      setErrorMessage(
+        err.message || tr("Check-in failed.", "ការកត់វត្តមានបរាជ័យ។"),
+      );
+      showToast(
+        err.message || tr("Check-in failed.", "ការកត់វត្តមានបរាជ័យ។"),
+        "error",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -305,14 +480,31 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
   const handleManualCodeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSessionId) {
-      showToast(tr('Please select an active session.', 'សូមជ្រើសរើសវេនសិក្សាដែលកំពុងបើក។'), 'error');
+      showToast(
+        tr(
+          "Please select an active session.",
+          "សូមជ្រើសរើសវេនសិក្សាដែលកំពុងបើក។",
+        ),
+        "error",
+      );
       return;
     }
     if (!secretCodeInput.trim()) {
-      showToast(tr('Please enter the 6-digit Secret Code.', 'សូមបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់។'), 'info');
+      showToast(
+        tr(
+          "Please enter the 6-digit Secret Code.",
+          "សូមបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់។",
+        ),
+        "info",
+      );
       return;
     }
-    submitCheckIn(selectedSessionId, undefined, secretCodeInput.trim(), 'SECRET_CODE');
+    submitCheckIn(
+      selectedSessionId,
+      undefined,
+      secretCodeInput.trim(),
+      "SECRET_CODE",
+    );
   };
 
   const resetScanner = () => {
@@ -321,16 +513,21 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
     setScanResult(null);
     setFlaggedFlags([]);
     setErrorMessage(null);
-    setSecretCodeInput('');
+    setSecretCodeInput("");
     setShowFullReceipt(false);
   };
 
   const pendingGpsSession =
     activeSessions.find((s) => s.id === pendingScan?.sessionId) ||
-    (pendingSessionInfo?.id === pendingScan?.sessionId ? pendingSessionInfo : undefined);
+    (pendingSessionInfo?.id === pendingScan?.sessionId
+      ? pendingSessionInfo
+      : undefined);
+  const selectedCodeSession = activeSessions.find(
+    (s) => s.id === selectedSessionId,
+  );
 
   const displayName =
-    language === 'km'
+    language === "km"
       ? user?.nameKhmer || user?.nameEnglish || user?.name
       : user?.nameEnglish || user?.name;
 
@@ -341,10 +538,13 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
         <div className="px-6 py-4 bg-[#07090D] text-[#F8FAFC] flex items-center justify-between border-b border-[#263247]">
           <div>
             <h3 className="text-base font-bold text-[#F8FAFC]">
-              {tr('Record Attendance', 'កត់ត្រាវត្តមាន')}
+              {tr("Record Attendance", "កត់ត្រាវត្តមាន")}
             </h3>
             <p className="text-xs text-[#94A3B8]">
-              {tr('Scan classroom QR and enter 6-digit Secret Code', 'ស្កេនកូដ QR ថ្នាក់រៀន និងបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់')}
+              {tr(
+                "Scan classroom QR and enter 6-digit Secret Code",
+                "ស្កេនកូដ QR ថ្នាក់រៀន និងបញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់",
+              )}
             </p>
           </div>
           <button
@@ -370,19 +570,19 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                   fullWidth
                   onClick={() => setShowFullReceipt(false)}
                 >
-                  {tr('Hide Full Receipt', 'លាក់បង្កាន់ដៃលម្អិត')}
+                  {tr("Hide Full Receipt", "លាក់បង្កាន់ដៃលម្អិត")}
                 </Button>
               </div>
             ) : (
               <div className="bg-[#07090D] border border-[#263247] rounded-xl p-6 text-center space-y-4">
                 <div
                   className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto border ${
-                    scanResult.reviewStatus === 'FLAGGED'
-                      ? 'bg-[#F59E0B]/15 border-[#F59E0B]/30 text-[#F59E0B]'
-                      : 'bg-[#00C896]/15 border-[#00C896]/30 text-[#00C896]'
+                    scanResult.reviewStatus === "FLAGGED"
+                      ? "bg-[#F59E0B]/15 border-[#F59E0B]/30 text-[#F59E0B]"
+                      : "bg-[#00C896]/15 border-[#00C896]/30 text-[#00C896]"
                   }`}
                 >
-                  {scanResult.reviewStatus === 'FLAGGED' ? (
+                  {scanResult.reviewStatus === "FLAGGED" ? (
                     <AlertTriangle className="w-7 h-7" />
                   ) : (
                     <CheckCircle2 className="w-7 h-7" />
@@ -390,38 +590,53 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-[#F8FAFC]">
-                    {scanResult.reviewStatus === 'FLAGGED'
-                      ? tr('Attendance Recorded — Pending Review', 'បានកត់ត្រាវត្តមាន — រង់ចាំត្រួតពិនិត្យ')
-                      : tr('Attendance Recorded Successfully!', 'បានកត់ត្រាវត្តមានដោយជោគជ័យ!')}
+                    {scanResult.reviewStatus === "FLAGGED"
+                      ? tr(
+                          "Attendance Recorded — Pending Review",
+                          "បានកត់ត្រាវត្តមាន — រង់ចាំត្រួតពិនិត្យ",
+                        )
+                      : tr(
+                          "Attendance Recorded Successfully!",
+                          "បានកត់ត្រាវត្តមានដោយជោគជ័យ!",
+                        )}
                   </h3>
                   <p
                     className={`text-xs font-semibold mt-1 ${
-                      scanResult.reviewStatus === 'FLAGGED' ? 'text-[#F59E0B]' : 'text-[#00C896]'
+                      scanResult.reviewStatus === "FLAGGED"
+                        ? "text-[#F59E0B]"
+                        : "text-[#00C896]"
                     }`}
                   >
-                    {scanResult.subjectCode ? `${scanResult.subjectCode} · ` : ''}
+                    {scanResult.subjectCode
+                      ? `${scanResult.subjectCode} · `
+                      : ""}
                     {scanResult.subjectName}
                   </p>
                   <p className="text-xs text-[#94A3B8] mt-1">
-                    {scanResult.message || tr('Status: Present (Pr)', 'ស្ថានភាព៖ មានវត្តមាន (Pr)')}
+                    {scanResult.message ||
+                      tr("Status: Present (Pr)", "ស្ថានភាព៖ មានវត្តមាន (Pr)")}
                   </p>
-                  {scanResult.reviewStatus === 'FLAGGED' && flaggedFlags.length > 0 && (
-                    <div className="mt-3 p-3 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-left space-y-1">
-                      {flaggedFlags.map((flag, i) => (
-                        <div key={`${flag.code}-${i}`} className="text-[11px] text-[#FCD34D] flex items-start gap-2">
-                          <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#F59E0B]" />
-                          <span>
-                            {flag.code === 'GPS_UNAVAILABLE'
-                              ? tr(
-                                  'Location was not shared. Next time, turn on Location Services and tap "Allow" when your browser asks (iPhone: Settings → Privacy → Location Services → Safari).',
-                                  'ទីតាំងមិនត្រូវបានចែករំលែកទេ។ លើកក្រោយ សូមបើក Location Services ហើយចុច «Allow» ពេល Browser សួរ (iPhone: Settings → Privacy → Location Services → Safari)។'
-                                )
-                              : flag.label}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  {scanResult.reviewStatus === "FLAGGED" &&
+                    flaggedFlags.length > 0 && (
+                      <div className="mt-3 p-3 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-left space-y-1">
+                        {flaggedFlags.map((flag, i) => (
+                          <div
+                            key={`${flag.code}-${i}`}
+                            className="text-[11px] text-[#FCD34D] flex items-start gap-2"
+                          >
+                            <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#F59E0B]" />
+                            <span>
+                              {flag.code === "GPS_UNAVAILABLE"
+                                ? tr(
+                                    'Location was not shared. Next time, turn on Location Services and tap "Allow" when your browser asks (iPhone: Settings → Privacy → Location Services → Safari).',
+                                    "ទីតាំងមិនត្រូវបានចែករំលែកទេ។ លើកក្រោយ សូមបើក Location Services ហើយចុច «Allow» ពេល Browser សួរ (iPhone: Settings → Privacy → Location Services → Safari)។",
+                                  )
+                                : flag.label}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                 </div>
                 <div className="pt-2 flex flex-col gap-2">
                   <Button
@@ -433,14 +648,17 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                       onClose();
                     }}
                   >
-                    {tr('Done', 'រួចរាល់')}
+                    {tr("Done", "រួចរាល់")}
                   </Button>
                   <button
                     type="button"
                     onClick={() => setShowFullReceipt(true)}
                     className="text-xs text-[#3B82F6] hover:underline pt-1 cursor-pointer"
                   >
-                    {tr('View full receipt details', 'មើលព័ត៌មានបង្កាន់ដៃលម្អិត')}
+                    {tr(
+                      "View full receipt details",
+                      "មើលព័ត៌មានបង្កាន់ដៃលម្អិត",
+                    )}
                   </button>
                 </div>
               </div>
@@ -448,18 +666,21 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
           </div>
         ) : pendingScan ? (
           /* QR Decoded -> Secret Code Confirmation */
-          <form onSubmit={handleConfirmCheckin} className="p-6 text-center flex flex-col items-center">
+          <form
+            onSubmit={handleConfirmCheckin}
+            className="p-6 text-center flex flex-col items-center"
+          >
             <div className="w-12 h-12 rounded-full bg-[#3B82F6]/15 border border-[#3B82F6]/30 flex items-center justify-center text-[#3B82F6] mb-3">
               <KeyRound className="w-6 h-6" />
             </div>
 
             <h4 className="text-base font-bold text-[#F8FAFC]">
-              {tr('Confirm Secret Code', 'បញ្ជាក់កូដសម្ងាត់')}
+              {tr("Confirm Secret Code", "បញ្ជាក់កូដសម្ងាត់")}
             </h4>
             <p className="text-xs text-[#94A3B8] mt-1">
               {tr(
-                'Enter the 6-digit Secret Code displayed on the monitor screen:',
-                'បញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់ដែលបង្ហាញលើអេក្រង់៖'
+                "Enter the 6-digit Secret Code displayed on the monitor screen:",
+                "បញ្ចូលកូដសម្ងាត់ ៦ ខ្ទង់ដែលបង្ហាញលើអេក្រង់៖",
               )}
             </p>
 
@@ -469,23 +690,56 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={6}
-                placeholder={tr('e.g. 849201', 'ឧ. 849201')}
+                placeholder={tr("e.g. 849201", "ឧ. 849201")}
                 value={secretCodeInput}
-                onChange={(e) => setSecretCodeInput(e.target.value.replace(/\s+/g, ''))}
+                onChange={(e) =>
+                  setSecretCodeInput(e.target.value.replace(/\s+/g, ""))
+                }
                 className="w-full text-center tracking-widest text-2xl font-mono font-bold bg-[#1E293B] border border-[#263247] rounded-xl px-4 py-3 text-[#00C896] placeholder-slate-600 focus:outline-none focus:border-[#3B82F6]"
                 required
                 autoFocus
               />
 
               {pendingGpsSession?.gpsCheckEnabled && (
-                <div className="p-2.5 rounded-xl bg-[#3B82F6]/10 border border-[#3B82F6]/30 text-[11px] text-[#93C5FD] flex items-start gap-2 text-left">
-                  <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#3B82F6]" />
-                  <span>
-                    {tr(
-                      'GPS classroom check is ON. Tap "Allow" when your phone asks to share Location.',
-                      'វគ្គនេះបើកផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមចុច «Allow» ពេលទូរស័ព្ទសួរសុំទីតាំង។'
-                    )}
-                  </span>
+                <div
+                  className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 text-left ${
+                    gpsStatus === "granted"
+                      ? "bg-[#00C896]/10 border-[#00C896]/30 text-[#6EE7B7]"
+                      : "bg-[#3B82F6]/10 border-[#3B82F6]/30 text-[#93C5FD]"
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    <MapPin
+                      className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                        gpsStatus === "granted"
+                          ? "text-[#00C896]"
+                          : "text-[#3B82F6]"
+                      }`}
+                    />
+                    <span>
+                      {gpsStatus === "granted"
+                        ? tr(
+                            `Location ready${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}.`,
+                            `ទីតាំងរួចរាល់${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}។`,
+                          )
+                        : tr(
+                            "GPS classroom check is ON. Allow Location before confirming.",
+                            "វគ្គនេះបើកផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមអនុញ្ញាតទីតាំងមុនបញ្ជាក់។",
+                          )}
+                    </span>
+                  </div>
+                  {gpsStatus !== "granted" && (
+                    <button
+                      type="button"
+                      onClick={() => void requestLocationAccess(true)}
+                      disabled={gpsStatus === "checking"}
+                      className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold cursor-pointer disabled:opacity-60"
+                    >
+                      {gpsStatus === "checking"
+                        ? tr("Asking...", "កំពុងសួរ...")
+                        : tr("Allow", "អនុញ្ញាត")}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -503,7 +757,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                 isLoading={isSubmitting}
                 leftIcon={<Check className="w-4 h-4" />}
               >
-                {tr('Verify Attendance', 'ផ្ទៀងផ្ទាត់វត្តមាន')}
+                {tr("Verify Attendance", "ផ្ទៀងផ្ទាត់វត្តមាន")}
               </Button>
 
               <button
@@ -511,7 +765,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                 onClick={resetScanner}
                 className="text-xs text-[#94A3B8] hover:text-[#F8FAFC] underline pt-1 cursor-pointer"
               >
-                {tr('Rescan QR code', 'ស្កេនកូដ QR ឡើងវិញ')}
+                {tr("Rescan QR code", "ស្កេនកូដ QR ឡើងវិញ")}
               </button>
             </div>
           </form>
@@ -521,38 +775,38 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
             <div className="flex border-b border-[#263247] bg-[#07090D]">
               <button
                 onClick={() => {
-                  setActiveTab('camera');
+                  setActiveTab("camera");
                   resetScanner();
                 }}
                 className={`flex-1 py-3 px-3 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                  activeTab === 'camera'
-                    ? 'border-b-2 border-[#3B82F6] text-[#F8FAFC] bg-[#0D1424]'
-                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                  activeTab === "camera"
+                    ? "border-b-2 border-[#3B82F6] text-[#F8FAFC] bg-[#0D1424]"
+                    : "text-[#94A3B8] hover:text-[#F8FAFC]"
                 }`}
               >
                 <Camera className="w-4 h-4 text-[#3B82F6]" />
-                <span>{tr('Camera', 'កាមេរ៉ា')}</span>
+                <span>{tr("Camera", "កាមេរ៉ា")}</span>
               </button>
 
               <button
                 onClick={() => {
-                  setActiveTab('code');
+                  setActiveTab("code");
                   resetScanner();
                 }}
                 className={`flex-1 py-3 px-3 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                  activeTab === 'code'
-                    ? 'border-b-2 border-[#3B82F6] text-[#F8FAFC] bg-[#0D1424]'
-                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                  activeTab === "code"
+                    ? "border-b-2 border-[#3B82F6] text-[#F8FAFC] bg-[#0D1424]"
+                    : "text-[#94A3B8] hover:text-[#F8FAFC]"
                 }`}
               >
                 <KeyRound className="w-4 h-4 text-[#00C896]" />
-                <span>{tr('Secret Code', 'កូដសម្ងាត់')}</span>
+                <span>{tr("Secret Code", "កូដសម្ងាត់")}</span>
               </button>
             </div>
 
             <div className="p-6">
               {/* Tab 1: Camera */}
-              {activeTab === 'camera' && (
+              {activeTab === "camera" && (
                 <div>
                   <input
                     ref={fileInputRef}
@@ -564,7 +818,92 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                   />
                   <div id={`${qrRegionId}-file`} className="hidden" />
 
-                  {cameraError ? (
+                  {isLoadingSessions ? (
+                    <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-[#94A3B8]">
+                      <div className="w-6 h-6 border-2 border-[#3B82F6] border-t-transparent rounded-full animate-spin" />
+                      <span>
+                        {tr(
+                          "Preparing attendance scanner...",
+                          "កំពុងរៀបចំកាមេរ៉ាស្កេន...",
+                        )}
+                      </span>
+                    </div>
+                  ) : needsLocationGate ? (
+                    <div className="p-4 bg-[#07090D] border border-[#263247] rounded-2xl text-center space-y-3.5">
+                      <div className="w-12 h-12 rounded-full bg-[#3B82F6]/15 border border-[#3B82F6]/40 flex items-center justify-center mx-auto text-[#3B82F6]">
+                        <MapPin className="w-6 h-6" />
+                      </div>
+                      <div className="space-y-1">
+                        <h4 className="text-sm font-bold text-[#F8FAFC]">
+                          {tr(
+                            "Allow Location Before Scanning",
+                            "អនុញ្ញាតទីតាំងមុនស្កេន QR",
+                          )}
+                        </h4>
+                        <p className="text-xs text-[#94A3B8] leading-relaxed">
+                          {hasStrictGpsSession
+                            ? tr(
+                                'This class requires GPS verification. Tap below and choose "Allow" before the camera opens.',
+                                "វគ្គសិក្សានេះតម្រូវឱ្យផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមចុចខាងក្រោម ហើយជ្រើស «Allow» មុនពេលកាមេរ៉ាបើក។",
+                              )
+                            : tr(
+                                'This class checks GPS location. Tap below and choose "Allow" before scanning.',
+                                "វគ្គសិក្សានេះត្រួតពិនិត្យទីតាំង GPS។ សូមចុចខាងក្រោម ហើយជ្រើស «Allow» មុនស្កេន។",
+                              )}
+                        </p>
+                      </div>
+
+                      {(gpsStatus === "denied" ||
+                        gpsStatus === "unavailable") && (
+                        <div className="p-2.5 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-[11px] text-[#FCD34D] text-left leading-relaxed">
+                          {gpsErrorCode === "TIMEOUT"
+                            ? tr(
+                                "Could not get your GPS location yet. Make sure Location Services is on and try again.",
+                                "មិនទាន់អាចចាប់ទីតាំង GPS បានទេ។ សូមពិនិត្យមើលថាបានបើក Location Services ហើយព្យាយាមម្តងទៀត។",
+                              )
+                            : tr(
+                                "Location is blocked or off. Enable it in phone/browser settings (iPhone: Settings → Privacy → Location Services → Safari; Android: lock icon → Permissions → Location).",
+                                "សិទ្ធិទីតាំងត្រូវបានបិទ។ សូមបើកវាក្នុងការកំណត់ទូរស័ព្ទ (iPhone: Settings → Privacy → Location Services → Safari; Android: រូបសោ → Permissions → Location)។",
+                              )}
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="md"
+                          fullWidth
+                          isLoading={gpsStatus === "checking"}
+                          onClick={() => void requestLocationAccess(false)}
+                          leftIcon={<MapPin className="w-4 h-4" />}
+                        >
+                          {gpsStatus === "denied" || gpsStatus === "unavailable"
+                            ? tr(
+                                "Try Again & Allow Location",
+                                "ព្យាយាមម្តងទៀត និងអនុញ្ញាតទីតាំង",
+                              )
+                            : tr(
+                                "Allow Location & Open Camera",
+                                "អនុញ្ញាតទីតាំង និងបើកកាមេរ៉ា",
+                              )}
+                        </Button>
+
+                        {!hasStrictGpsSession && (
+                          <button
+                            type="button"
+                            onClick={() => setGpsSkippedForFlag(true)}
+                            className="text-xs text-[#94A3B8] hover:text-[#F8FAFC] underline pt-0.5 cursor-pointer"
+                          >
+                            {tr(
+                              "Continue without location (flagged for review)",
+                              "បន្តដោយគ្មានទីតាំង (នឹងដាក់សញ្ញាត្រួតពិនិត្យ)",
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : cameraError ? (
                     <div className="p-4 bg-rose-500/10 border border-rose-500/30 rounded-xl text-center space-y-3">
                       <AlertTriangle className="w-6 h-6 text-rose-400 mx-auto" />
                       <p className="text-xs text-rose-300">{cameraError}</p>
@@ -577,7 +916,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                             setRetryKey((k) => k + 1);
                           }}
                         >
-                          {tr('Retry Camera', 'សាកល្បងកាមេរ៉ា')}
+                          {tr("Retry Camera", "សាកល្បងកាមេរ៉ា")}
                         </Button>
                         <Button
                           variant="outline"
@@ -586,20 +925,63 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                           onClick={() => fileInputRef.current?.click()}
                           leftIcon={<Upload className="w-3.5 h-3.5" />}
                         >
-                          {tr('Upload / Take QR Photo', 'ផ្ទុកឡើង ឬថតរូប QR')}
+                          {tr("Upload / Take QR Photo", "ផ្ទុកឡើង ឬថតរូប QR")}
                         </Button>
-                        <Button variant="primary" size="xs" onClick={() => setActiveTab('code')}>
-                          {tr('Use Secret Code Instead', 'ប្រើកូដសម្ងាត់ជំនួសវិញ')}
+                        <Button
+                          variant="primary"
+                          size="xs"
+                          onClick={() => setActiveTab("code")}
+                        >
+                          {tr(
+                            "Use Secret Code Instead",
+                            "ប្រើកូដសម្ងាត់ជំនួសវិញ",
+                          )}
                         </Button>
                       </div>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center">
+                      {hasGpsActiveSession && (
+                        <div
+                          className={`w-full mb-3 px-3 py-2 rounded-xl border text-[11px] flex items-center justify-between gap-2 ${
+                            gpsStatus === "granted"
+                              ? "bg-[#00C896]/10 border-[#00C896]/30 text-[#6EE7B7]"
+                              : "bg-[#F59E0B]/10 border-[#F59E0B]/30 text-[#FCD34D]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {gpsStatus === "granted"
+                                ? tr(
+                                    `Location enabled${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}`,
+                                    `បានបើកទីតាំង${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}`,
+                                  )
+                                : tr(
+                                    "Location not shared yet",
+                                    "មិនទាន់បានចែករំលែកទីតាំង",
+                                  )}
+                            </span>
+                          </div>
+                          {gpsStatus !== "granted" && (
+                            <button
+                              type="button"
+                              onClick={() => void requestLocationAccess(false)}
+                              className="font-semibold underline shrink-0 cursor-pointer"
+                            >
+                              {tr("Enable", "បើកទីតាំង")}
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <div className="relative w-full aspect-square max-w-[260px] bg-[#07090D] border-2 border-dashed border-[#263247] rounded-xl overflow-hidden flex items-center justify-center">
                         <div id={qrRegionId} className="w-full h-full" />
                       </div>
                       <p className="text-xs text-[#94A3B8] mt-3 text-center">
-                        {tr('Point camera at the rotating screen QR code.', 'តម្រង់កាមេរ៉ាទៅកាន់កូដ QR ដែលកំពុងបង្ហាញលើអេក្រង់។')}
+                        {tr(
+                          "Point camera at the rotating screen QR code.",
+                          "តម្រង់កាមេរ៉ាទៅកាន់កូដ QR ដែលកំពុងបង្ហាញលើអេក្រង់។",
+                        )}
                       </p>
                       <Button
                         type="button"
@@ -610,7 +992,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                         leftIcon={<Upload className="w-3.5 h-3.5" />}
                         className="mt-2.5"
                       >
-                        {tr('Upload / Take QR Photo', 'ផ្ទុកឡើង ឬថតរូប QR')}
+                        {tr("Upload / Take QR Photo", "ផ្ទុកឡើង ឬថតរូប QR")}
                       </Button>
                       {errorMessage && (
                         <div className="w-full mt-3 p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-300 flex items-center justify-between gap-2">
@@ -623,7 +1005,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                             }}
                             className="px-2 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 font-semibold rounded shrink-0 cursor-pointer"
                           >
-                            {tr('Retry', 'ម្តងទៀត')}
+                            {tr("Retry", "ម្តងទៀត")}
                           </button>
                         </div>
                       )}
@@ -633,11 +1015,11 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
               )}
 
               {/* Tab 2: Secret Code */}
-              {activeTab === 'code' && (
+              {activeTab === "code" && (
                 <form onSubmit={handleManualCodeSubmit} className="space-y-4">
                   <div>
                     <label className="block text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
-                      {tr('Active Session', 'វេនសិក្សាកំពុងបើក')}
+                      {tr("Active Session", "វេនសិក្សាកំពុងបើក")}
                     </label>
                     <select
                       value={selectedSessionId}
@@ -647,7 +1029,10 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                       {activeSessions.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.subjectCode}
-                          {s.lectureNumber ? ` · ${s.lectureNumber}` : ''} · {s.subjectName} ({s.startTime}-{s.endTime} · {s.room || tr('Hall', 'បន្ទប់')})
+                          {s.lectureNumber
+                            ? ` · ${s.lectureNumber}`
+                            : ""} · {s.subjectName} ({s.startTime}-{s.endTime} ·{" "}
+                          {s.room || tr("Hall", "បន្ទប់")})
                         </option>
                       ))}
                     </select>
@@ -655,20 +1040,65 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
 
                   <div>
                     <label className="block text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-1">
-                      {tr('6-Digit Secret Code', 'កូដសម្ងាត់ ៦ ខ្ទង់')}
+                      {tr("6-Digit Secret Code", "កូដសម្ងាត់ ៦ ខ្ទង់")}
                     </label>
                     <input
                       type="text"
                       inputMode="numeric"
                       autoComplete="one-time-code"
                       maxLength={6}
-                      placeholder={tr('e.g. 948271', 'ឧ. 948271')}
+                      placeholder={tr("e.g. 948271", "ឧ. 948271")}
                       value={secretCodeInput}
-                      onChange={(e) => setSecretCodeInput(e.target.value.replace(/\s+/g, ''))}
+                      onChange={(e) =>
+                        setSecretCodeInput(e.target.value.replace(/\s+/g, ""))
+                      }
                       className="w-full text-center tracking-widest text-xl font-mono font-bold bg-[#1E293B] border border-[#263247] rounded-xl px-4 py-2.5 text-[#00C896] placeholder-slate-600 focus:outline-none focus:border-[#3B82F6]"
                       required
                     />
                   </div>
+
+                  {selectedCodeSession?.gpsCheckEnabled && (
+                    <div
+                      className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 text-left ${
+                        gpsStatus === "granted"
+                          ? "bg-[#00C896]/10 border-[#00C896]/30 text-[#6EE7B7]"
+                          : "bg-[#3B82F6]/10 border-[#3B82F6]/30 text-[#93C5FD]"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2">
+                        <MapPin
+                          className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                            gpsStatus === "granted"
+                              ? "text-[#00C896]"
+                              : "text-[#3B82F6]"
+                          }`}
+                        />
+                        <span>
+                          {gpsStatus === "granted"
+                            ? tr(
+                                `Location ready${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}.`,
+                                `ទីតាំងរួចរាល់${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}។`,
+                              )
+                            : tr(
+                                "GPS classroom check is ON. Allow Location before submitting.",
+                                "វគ្គនេះបើកផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមអនុញ្ញាតទីតាំងមុនបញ្ជូន។",
+                              )}
+                        </span>
+                      </div>
+                      {gpsStatus !== "granted" && (
+                        <button
+                          type="button"
+                          onClick={() => void requestLocationAccess(true)}
+                          disabled={gpsStatus === "checking"}
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          {gpsStatus === "checking"
+                            ? tr("Asking...", "កំពុងសួរ...")
+                            : tr("Allow", "អនុញ្ញាត")}
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {errorMessage && (
                     <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-lg text-xs text-rose-300">
@@ -685,7 +1115,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({ onClos
                     disabled={activeSessions.length === 0}
                     leftIcon={<Check className="w-4 h-4" />}
                   >
-                    {tr('Confirm Attendance', 'បញ្ជាក់វត្តមាន')}
+                    {tr("Confirm Attendance", "បញ្ជាក់វត្តមាន")}
                   </Button>
                 </form>
               )}
