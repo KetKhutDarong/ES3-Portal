@@ -7,7 +7,7 @@ export interface ApiUser {
   dateOfBirth?: string;
   email: string;
   phone: string;
-  role: 'CLASS_MONITOR' | 'STUDENT';
+  role: "CLASS_MONITOR" | "STUDENT";
   isSubMonitor?: boolean;
   gender?: string;
   department?: string;
@@ -29,7 +29,7 @@ export interface SessionItem {
   startTime: string;
   endTime: string;
   topic: string;
-  status: 'ACTIVE' | 'CLOSED' | 'CANCELLED';
+  status: "ACTIVE" | "CLOSED" | "CANCELLED";
   cancellationReason?: string;
   cancelledAt?: string;
   qrSecret: string;
@@ -61,7 +61,7 @@ export interface SessionItem {
     endTime: string;
     status: string;
   }>;
-  gpsCheckMode?: 'OFF' | 'FLAG' | 'STRICT';
+  gpsCheckMode?: "OFF" | "FLAG" | "STRICT";
   gpsCheckEnabled?: boolean;
   gpsLat?: number | null;
   gpsLng?: number | null;
@@ -118,12 +118,12 @@ export interface RosterMember {
   phone: string;
   joinedDate?: string | null;
   isBeforeJoinDate?: boolean;
-  status: 'PRESENT' | 'PERMISSION' | 'EXCUSED' | 'ABSENT' | 'UNMARKED';
-  displayCode: 'Pr' | 'P' | 'E' | 'A' | '-';
+  status: "PRESENT" | "PERMISSION" | "EXCUSED" | "ABSENT" | "UNMARKED";
+  displayCode: "Pr" | "P" | "E" | "A" | "-";
   checkInTime?: string;
   method?: string;
   notes?: string;
-  reviewStatus?: 'CLEAR' | 'FLAGGED' | 'VERIFIED' | 'REJECTED';
+  reviewStatus?: "CLEAR" | "FLAGGED" | "VERIFIED" | "REJECTED";
   antiProxyFlags?: AntiProxyFlag[];
   distanceMeters?: number;
   gpsAccuracyMeters?: number;
@@ -176,11 +176,11 @@ export interface LeaveRequestItem {
   sessionTopic?: string | null;
   sessionStartTime?: string | null;
   sessionEndTime?: string | null;
-  requestType: 'PERMISSION' | 'EXCUSED';
+  requestType: "PERMISSION" | "EXCUSED";
   targetDate: string;
   reason: string;
   attachmentUrl?: string | null;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: "PENDING" | "APPROVED" | "REJECTED";
   reviewNote?: string;
   reviewedById?: string | null;
   reviewerName?: string | null;
@@ -198,11 +198,11 @@ export interface LeaveRequestSummary {
 }
 
 export type AnnouncementCategory =
-  | 'GENERAL'
-  | 'ROOM_CHANGE'
-  | 'CANCELLATION'
-  | 'URGENT'
-  | 'EXAM';
+  | "GENERAL"
+  | "ROOM_CHANGE"
+  | "CANCELLATION"
+  | "URGENT"
+  | "EXAM";
 
 export interface AnnouncementItem {
   id: string;
@@ -230,7 +230,7 @@ export interface AnnouncementSummary {
   urgent: number;
 }
 
-export type HolidayType = 'HOLIDAY' | 'EXAM_WEEK' | 'BREAK';
+export type HolidayType = "HOLIDAY" | "EXAM_WEEK" | "BREAK";
 
 export interface HolidayItem {
   id: string;
@@ -281,38 +281,41 @@ class ApiService {
   }
 
   private isCacheableGet(endpoint: string, method: string): boolean {
-    if (method !== 'GET') return false;
-    if (endpoint.startsWith('/api/auth/')) return false;
-    if (endpoint.startsWith('/api/health')) return false;
-    if (endpoint.startsWith('/api/students')) return false;
-    if (endpoint.startsWith('/api/attendance/overview')) return false;
-    if (endpoint.startsWith('/api/sessions')) return false;
-    if (endpoint.startsWith('/api/holidays')) return false;
+    if (method !== "GET") return false;
+    if (endpoint.startsWith("/api/auth/")) return false;
+    if (endpoint.startsWith("/api/health")) return false;
+    if (endpoint.startsWith("/api/students")) return false;
+    if (endpoint.startsWith("/api/attendance/overview")) return false;
+    if (endpoint.startsWith("/api/sessions")) return false;
+    if (endpoint.startsWith("/api/holidays")) return false;
     return true;
   }
 
   private getHeaders(): HeadersInit {
     const headers: HeadersInit = {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     };
     if (this.authToken) {
-      headers['Authorization'] = `Bearer ${this.authToken}`;
+      headers["Authorization"] = `Bearer ${this.authToken}`;
     }
     return headers;
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    const method = (options.method || 'GET').toUpperCase();
-    const isGet = method === 'GET';
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {},
+  ): Promise<T> {
+    const method = (options.method || "GET").toUpperCase();
+    const isGet = method === "GET";
     const cacheable = this.isCacheableGet(endpoint, method);
-    const cacheKey = `${this.authToken || 'anon'}:${endpoint}`;
+    const cacheKey = `${this.authToken || "anon"}:${endpoint}`;
 
     if (cacheable) {
       const cached = this.getCache.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) {
         return cached.data as T;
       }
-    } else if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    } else if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
       this.invalidateCache();
     }
 
@@ -339,10 +342,10 @@ class ApiService {
           res.status === 401 &&
           this.authToken &&
           this.onUnauthorized &&
-          !endpoint.startsWith('/api/auth/login') &&
-          !endpoint.startsWith('/api/auth/me') &&
-          !endpoint.startsWith('/api/auth/change-password') &&
-          !endpoint.startsWith('/api/auth/complete-password-change')
+          !endpoint.startsWith("/api/auth/login") &&
+          !endpoint.startsWith("/api/auth/me") &&
+          !endpoint.startsWith("/api/auth/change-password") &&
+          !endpoint.startsWith("/api/auth/complete-password-change")
         ) {
           this.onUnauthorized(msg);
         }
@@ -353,9 +356,13 @@ class ApiService {
       }
 
       let normalized: any = data;
-      if (data && typeof data === 'object') {
+      if (data && typeof data === "object") {
         const nested =
-          data.data && typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : {};
+          data.data &&
+          typeof data.data === "object" &&
+          !Array.isArray(data.data)
+            ? data.data
+            : {};
         normalized = {
           ...nested,
           ...data,
@@ -391,8 +398,8 @@ class ApiService {
       user: ApiUser;
       message?: string;
       data?: { token?: string; user?: ApiUser };
-    }>('/api/auth/login', {
-      method: 'POST',
+    }>("/api/auth/login", {
+      method: "POST",
       body: JSON.stringify({ identifier, password }),
     });
   }
@@ -416,20 +423,23 @@ class ApiService {
       user: ApiUser;
       message?: string;
       data?: { token?: string; user?: ApiUser };
-    }>('/api/auth/register', {
-      method: 'POST',
+    }>("/api/auth/register", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
 
   async getCurrentUser() {
-    return this.request<{ success: boolean; user: ApiUser }>('/api/auth/me');
+    return this.request<{ success: boolean; user: ApiUser }>("/api/auth/me");
   }
 
   async logout() {
-    return this.request<{ success: boolean; message: string }>('/api/auth/logout', {
-      method: 'POST',
-    });
+    return this.request<{ success: boolean; message: string }>(
+      "/api/auth/logout",
+      {
+        method: "POST",
+      },
+    );
   }
 
   async updateSelfProfile(data: {
@@ -441,10 +451,13 @@ class ApiService {
     major?: string;
     profilePicture?: string | null;
   }) {
-    return this.request<{ success: boolean; message: string; user: ApiUser }>('/api/auth/profile', {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
+    return this.request<{ success: boolean; message: string; user: ApiUser }>(
+      "/api/auth/profile",
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      },
+    );
   }
 
   async changePassword(data: {
@@ -452,19 +465,24 @@ class ApiService {
     newPassword: string;
     confirmPassword?: string;
   }) {
-    return this.request<{ success: boolean; message: string; token?: string }>('/api/auth/change-password', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    return this.request<{ success: boolean; message: string; token?: string }>(
+      "/api/auth/change-password",
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      },
+    );
   }
 
-  async requestPasswordReset(param: string | { studentId?: string; email?: string }) {
-    const payload = typeof param === 'string' ? { email: param } : param;
+  async requestPasswordReset(
+    param: string | { studentId?: string; email?: string },
+  ) {
+    const payload = typeof param === "string" ? { email: param } : param;
     return this.request<{
       success: boolean;
       message: string;
-    }>('/api/auth/forgot-password', {
-      method: 'POST',
+    }>("/api/auth/forgot-password", {
+      method: "POST",
       body: JSON.stringify(payload),
     });
   }
@@ -483,11 +501,18 @@ class ApiService {
     }>(`/api/auth/reset-password/verify?token=${encodeURIComponent(token)}`);
   }
 
-  async completeResetPassword(data: { token: string; password: string; confirmPassword: string }) {
-    return this.request<{ success: boolean; message: string }>('/api/auth/reset-password', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+  async completeResetPassword(data: {
+    token: string;
+    password: string;
+    confirmPassword: string;
+  }) {
+    return this.request<{ success: boolean; message: string }>(
+      "/api/auth/reset-password",
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      },
+    );
   }
 
   async verifyResetPassword(data: {
@@ -497,11 +522,11 @@ class ApiService {
     confirmPassword?: string;
   }) {
     return this.request<{ success: boolean; message: string }>(
-      '/api/auth/verify-reset-password',
+      "/api/auth/verify-reset-password",
       {
-        method: 'POST',
+        method: "POST",
         body: JSON.stringify(data),
-      }
+      },
     );
   }
 
@@ -517,8 +542,8 @@ class ApiService {
       studentId: string;
       email: string;
       expiresInMinutes: number;
-    }>('/api/auth/activate/request', {
-      method: 'POST',
+    }>("/api/auth/activate/request", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -552,17 +577,22 @@ class ApiService {
       message: string;
       token: string;
       user: ApiUser;
-    }>('/api/auth/activate/complete', {
-      method: 'POST',
+    }>("/api/auth/activate/complete", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
 
   // Sessions
   async getSessions() {
-    const res = await this.request<{ success: boolean; sessions: SessionItem[] }>('/api/sessions');
+    const res = await this.request<{
+      success: boolean;
+      sessions: SessionItem[];
+    }>("/api/sessions");
     if (res.sessions && Array.isArray(res.sessions)) {
-      res.sessions = Array.from(new Map(res.sessions.map((s) => [s.id, s])).values());
+      res.sessions = Array.from(
+        new Map(res.sessions.map((s) => [s.id, s])).values(),
+      );
     }
     return res;
   }
@@ -586,10 +616,10 @@ class ApiService {
     qrDurationMinutes?: number;
     createBothPeriods?: boolean;
     autoSyncLinkedSessions?: boolean;
-    status?: 'ACTIVE' | 'CANCELLED';
+    status?: "ACTIVE" | "CANCELLED";
     cancellationReason?: string;
     postAnnouncement?: boolean;
-    gpsCheckMode?: 'OFF' | 'FLAG' | 'STRICT';
+    gpsCheckMode?: "OFF" | "FLAG" | "STRICT";
     gpsLat?: number | null;
     gpsLng?: number | null;
     gpsRadiusMeters?: number;
@@ -604,13 +634,17 @@ class ApiService {
       qrPayload: string | null;
       checkinUrl?: string | null;
       secretCode?: string;
-    }>('/api/sessions', {
-      method: 'POST',
+    }>("/api/sessions", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
 
-  async refreshSessionQr(sessionId: string, rotationSeconds?: number, extendMinutes?: number) {
+  async refreshSessionQr(
+    sessionId: string,
+    rotationSeconds?: number,
+    extendMinutes?: number,
+  ) {
     return this.request<{
       success: boolean;
       session: SessionItem;
@@ -621,7 +655,7 @@ class ApiService {
       durationSeconds?: number;
       secretCode?: string;
     }>(`/api/sessions/${sessionId}/refresh-qr`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ rotationSeconds, extendMinutes }),
     });
   }
@@ -630,11 +664,11 @@ class ApiService {
     sessionId: string,
     qrSecret?: string,
     secretCode?: string,
-    source?: 'DEEP_LINK' | 'QR_SCAN' | 'SECRET_CODE',
+    source?: "DEEP_LINK" | "QR_SCAN" | "SECRET_CODE",
     antiProxy?: {
       deviceId?: string;
       location?: { lat: number; lng: number; accuracyMeters?: number } | null;
-    }
+    },
   ) {
     return this.request<{
       success: boolean;
@@ -651,7 +685,7 @@ class ApiService {
       checkInTime: string;
       alreadyRecorded?: boolean;
       syncedPeriods?: string[];
-      reviewStatus?: 'CLEAR' | 'FLAGGED' | 'VERIFIED' | 'REJECTED';
+      reviewStatus?: "CLEAR" | "FLAGGED" | "VERIFIED" | "REJECTED";
       antiProxyFlags?: AntiProxyFlag[];
       distanceMeters?: number;
       record?: {
@@ -666,7 +700,7 @@ class ApiService {
         antiProxyFlags?: AntiProxyFlag[];
       };
     }>(`/api/sessions/${sessionId}/checkin`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({
         qrSecret,
         secretCode,
@@ -680,15 +714,15 @@ class ApiService {
   async reviewFlaggedAttendance(
     sessionId: string,
     studentId: string,
-    action: 'APPROVE' | 'MARK_ABSENT',
-    note?: string
+    action: "APPROVE" | "MARK_ABSENT",
+    note?: string,
   ) {
     return this.request<{ success: boolean; message: string; record: any }>(
       `/api/sessions/${sessionId}/records/${studentId}/review`,
       {
-        method: 'POST',
+        method: "POST",
         body: JSON.stringify({ action, note }),
-      }
+      },
     );
   }
 
@@ -696,32 +730,59 @@ class ApiService {
     sessionId: string,
     data: {
       studentId: string;
-      status: 'PRESENT' | 'PERMISSION' | 'EXCUSED' | 'ABSENT';
+      status: "PRESENT" | "PERMISSION" | "EXCUSED" | "ABSENT";
       notes?: string;
       reason: string;
-    }
+      applyToLinked?: boolean;
+    },
   ) {
-    return this.request<{ success: boolean; message: string }>(
-      `/api/sessions/${sessionId}/manual-override`,
-      {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }
-    );
+    return this.request<{
+      success: boolean;
+      message: string;
+      linkedUpdatedCount?: number;
+    }>(`/api/sessions/${sessionId}/manual-override`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async copyAttendanceToLinked(
+    sessionId: string,
+    data?: { targetSessionId?: string; reason?: string },
+  ) {
+    return this.request<{
+      success: boolean;
+      message: string;
+      copiedCount: number;
+      unchangedCount: number;
+      sourceSessionId: string;
+      targetSessionId: string;
+      sourceLabel: string;
+      targetLabel: string;
+    }>(`/api/sessions/${sessionId}/copy-to-linked`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    });
   }
 
   async finalizeSession(sessionId: string) {
-    return this.request<{ success: boolean; message: string; session: SessionItem; absentCount?: number }>(
-      `/api/sessions/${sessionId}/finalize`,
-      {
-        method: 'POST',
-      }
-    );
+    return this.request<{
+      success: boolean;
+      message: string;
+      session: SessionItem;
+      absentCount?: number;
+    }>(`/api/sessions/${sessionId}/finalize`, {
+      method: "POST",
+    });
   }
 
   async cancelSession(
     sessionId: string,
-    data?: { reason?: string; cancelLinked?: boolean; postAnnouncement?: boolean }
+    data?: {
+      reason?: string;
+      cancelLinked?: boolean;
+      postAnnouncement?: boolean;
+    },
   ) {
     return this.request<{
       success: boolean;
@@ -729,7 +790,7 @@ class ApiService {
       session: SessionItem;
       cancelledSessions?: SessionItem[];
     }>(`/api/sessions/${sessionId}/cancel`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify(data || {}),
     });
   }
@@ -740,7 +801,7 @@ class ApiService {
       restoreLinked?: boolean;
       removeCancellationAnnouncement?: boolean;
       autoSyncLinkedSessions?: boolean;
-    }
+    },
   ) {
     return this.request<{
       success: boolean;
@@ -753,7 +814,7 @@ class ApiService {
       qrPayload?: string;
       checkinUrl?: string;
     }>(`/api/sessions/${sessionId}/restore`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify(data || {}),
     });
   }
@@ -770,7 +831,7 @@ class ApiService {
       autoSyncLinkedSessions?: boolean;
       postAnnouncement?: boolean;
       note?: string;
-    }
+    },
   ) {
     return this.request<{
       success: boolean;
@@ -784,7 +845,7 @@ class ApiService {
       qrPayload?: string;
       checkinUrl?: string;
     }>(`/api/sessions/${sessionId}/schedule-makeup`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -804,9 +865,11 @@ class ApiService {
         subjectCount?: number;
         sessionCount?: number;
       }>;
-    }>('/api/semesters');
+    }>("/api/semesters");
     if (res.semesters && Array.isArray(res.semesters)) {
-      res.semesters = Array.from(new Map(res.semesters.map((s) => [s.id, s])).values());
+      res.semesters = Array.from(
+        new Map(res.semesters.map((s) => [s.id, s])).values(),
+      );
     }
     return res;
   }
@@ -818,23 +881,32 @@ class ApiService {
     endDate: string;
     isActive?: boolean;
   }) {
-    return this.request<{ success: boolean; message: string; semester: any }>('/api/semesters', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    return this.request<{ success: boolean; message: string; semester: any }>(
+      "/api/semesters",
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      },
+    );
   }
 
   async updateSemester(id: string, data: any) {
-    return this.request<{ success: boolean; message: string; semester: any }>(`/api/semesters/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
+    return this.request<{ success: boolean; message: string; semester: any }>(
+      `/api/semesters/${id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      },
+    );
   }
 
   async deleteSemester(id: string) {
-    return this.request<{ success: boolean; message: string }>(`/api/semesters/${id}`, {
-      method: 'DELETE',
-    });
+    return this.request<{ success: boolean; message: string }>(
+      `/api/semesters/${id}`,
+      {
+        method: "DELETE",
+      },
+    );
   }
 
   async updateSession(
@@ -847,38 +919,43 @@ class ApiService {
       checkinCloseTime?: string;
       autoSyncLinkedSessions?: boolean;
       syncExistingPresent?: boolean;
-      gpsCheckMode?: 'OFF' | 'FLAG' | 'STRICT';
+      gpsCheckMode?: "OFF" | "FLAG" | "STRICT";
       gpsLat?: number | null;
       gpsLng?: number | null;
       gpsRadiusMeters?: number;
-    }
+    },
   ) {
-    return this.request<{ success: boolean; message: string; session: SessionItem; syncedCount?: number }>(
-      `/api/sessions/${id}`,
-      {
-        method: 'PUT',
-        body: JSON.stringify(data),
-      }
-    );
+    return this.request<{
+      success: boolean;
+      message: string;
+      session: SessionItem;
+      syncedCount?: number;
+    }>(`/api/sessions/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
   }
 
   async deleteSession(id: string) {
-    return this.request<{ success: boolean; message: string }>(`/api/sessions/${id}`, {
-      method: 'DELETE',
-    });
+    return this.request<{ success: boolean; message: string }>(
+      `/api/sessions/${id}`,
+      {
+        method: "DELETE",
+      },
+    );
   }
 
   async activateSemester(id: string) {
     return this.request<{ success: boolean; message: string; semester: any }>(
       `/api/semesters/${id}/activate`,
-      { method: 'PATCH' }
+      { method: "PATCH" },
     );
   }
 
   async completeSemester(id: string) {
     return this.request<{ success: boolean; message: string; semester: any }>(
       `/api/semesters/${id}/complete`,
-      { method: 'PATCH' }
+      { method: "PATCH" },
     );
   }
 
@@ -897,12 +974,16 @@ class ApiService {
   }
 
   // Academic - Subjects
-  async getSubjects(params?: { search?: string; semesterId?: string; status?: string }) {
+  async getSubjects(params?: {
+    search?: string;
+    semesterId?: string;
+    status?: string;
+  }) {
     const query = new URLSearchParams();
-    if (params?.search) query.set('search', params.search);
-    if (params?.semesterId) query.set('semesterId', params.semesterId);
-    if (params?.status) query.set('status', params.status);
-    const qs = query.toString() ? `?${query.toString()}` : '';
+    if (params?.search) query.set("search", params.search);
+    if (params?.semesterId) query.set("semesterId", params.semesterId);
+    if (params?.status) query.set("status", params.status);
+    const qs = query.toString() ? `?${query.toString()}` : "";
 
     const res = await this.request<{
       success: boolean;
@@ -930,7 +1011,9 @@ class ApiService {
       }>;
     }>(`/api/subjects${qs}`);
     if (res.subjects && Array.isArray(res.subjects)) {
-      res.subjects = Array.from(new Map(res.subjects.map((s) => [s.id, s])).values());
+      res.subjects = Array.from(
+        new Map(res.subjects.map((s) => [s.id, s])).values(),
+      );
     }
     return res;
   }
@@ -982,30 +1065,39 @@ class ApiService {
     }>;
     semesterId: string;
   }) {
-    return this.request<{ success: boolean; message: string; subject: any }>('/api/subjects', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
+    return this.request<{ success: boolean; message: string; subject: any }>(
+      "/api/subjects",
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      },
+    );
   }
 
   async updateSubject(id: string, data: any) {
-    return this.request<{ success: boolean; message: string; subject: any }>(`/api/subjects/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
+    return this.request<{ success: boolean; message: string; subject: any }>(
+      `/api/subjects/${id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      },
+    );
   }
 
   async toggleSubjectActive(id: string) {
     return this.request<{ success: boolean; message: string; subject: any }>(
       `/api/subjects/${id}/toggle`,
-      { method: 'PATCH' }
+      { method: "PATCH" },
     );
   }
 
   async deleteSubject(id: string) {
-    return this.request<{ success: boolean; message: string }>(`/api/subjects/${id}`, {
-      method: 'DELETE',
-    });
+    return this.request<{ success: boolean; message: string }>(
+      `/api/subjects/${id}`,
+      {
+        method: "DELETE",
+      },
+    );
   }
 
   // Academic - Enrollments
@@ -1037,22 +1129,23 @@ class ApiService {
   }
 
   async batchEnrollStudents(subjectId: string, studentIds: string[]) {
-    return this.request<{ success: boolean; message: string; enrolledCount: number }>(
-      `/api/subjects/${subjectId}/enrollments/batch`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ studentIds }),
-      }
-    );
+    return this.request<{
+      success: boolean;
+      message: string;
+      enrolledCount: number;
+    }>(`/api/subjects/${subjectId}/enrollments/batch`, {
+      method: "POST",
+      body: JSON.stringify({ studentIds }),
+    });
   }
 
   async dropStudentEnrollment(subjectId: string, studentId: string) {
     return this.request<{ success: boolean; message: string }>(
       `/api/subjects/${subjectId}/enrollments/drop`,
       {
-        method: 'POST',
+        method: "POST",
         body: JSON.stringify({ studentId }),
-      }
+      },
     );
   }
 
@@ -1063,24 +1156,24 @@ class ApiService {
       limit?: number;
       search?: string;
       sortBy?: string;
-      sortOrder?: 'asc' | 'desc';
+      sortOrder?: "asc" | "desc";
       status?: string;
       major?: string;
       year?: number;
       subjectId?: string;
-    } = {}
+    } = {},
   ) {
     const query = new URLSearchParams();
-    if (params.page) query.append('page', String(params.page));
-    if (params.limit) query.append('limit', String(params.limit));
-    if (params.search) query.append('search', params.search);
-    if (params.sortBy) query.append('sortBy', params.sortBy);
-    if (params.sortOrder) query.append('sortOrder', params.sortOrder);
-    if (params.status) query.append('status', params.status);
-    if (params.major) query.append('major', params.major);
-    if (params.year) query.append('year', String(params.year));
-    if (params.subjectId) query.append('subjectId', params.subjectId);
-    const qs = query.toString() ? `?${query.toString()}` : '';
+    if (params.page) query.append("page", String(params.page));
+    if (params.limit) query.append("limit", String(params.limit));
+    if (params.search) query.append("search", params.search);
+    if (params.sortBy) query.append("sortBy", params.sortBy);
+    if (params.sortOrder) query.append("sortOrder", params.sortOrder);
+    if (params.status) query.append("status", params.status);
+    if (params.major) query.append("major", params.major);
+    if (params.year) query.append("year", String(params.year));
+    if (params.subjectId) query.append("subjectId", params.subjectId);
+    const qs = query.toString() ? `?${query.toString()}` : "";
 
     return this.request<{
       success: boolean;
@@ -1173,14 +1266,14 @@ class ApiService {
       year?: number;
       accountStatus?: string;
       isActive?: boolean;
-    }
+    },
   ) {
     return this.request<{
       success: boolean;
       message: string;
       student: any;
     }>(`/api/students/${id}`, {
-      method: 'PUT',
+      method: "PUT",
       body: JSON.stringify(data),
     });
   }
@@ -1192,7 +1285,7 @@ class ApiService {
       isActive: boolean;
       accountStatus?: string;
     }>(`/api/students/${id}/status`, {
-      method: 'PATCH',
+      method: "PATCH",
     });
   }
 
@@ -1202,8 +1295,10 @@ class ApiService {
       message: string;
       isSubMonitor: boolean;
     }>(`/api/students/${id}/sub-monitor`, {
-      method: 'PATCH',
-      body: JSON.stringify(typeof isSubMonitor === 'boolean' ? { isSubMonitor } : {}),
+      method: "PATCH",
+      body: JSON.stringify(
+        typeof isSubMonitor === "boolean" ? { isSubMonitor } : {},
+      ),
     });
   }
 
@@ -1226,8 +1321,8 @@ class ApiService {
       message: string;
       student: any;
       activationLink?: string;
-    }>('/api/students', {
-      method: 'POST',
+    }>("/api/students", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -1237,7 +1332,7 @@ class ApiService {
       success: boolean;
       message: string;
     }>(`/api/students/${id}`, {
-      method: 'DELETE',
+      method: "DELETE",
     });
   }
 
@@ -1253,7 +1348,7 @@ class ApiService {
         nameKhmer: string;
       };
     }>(`/api/students/${studentId}/reset-temporary-password`, {
-      method: 'POST',
+      method: "POST",
     });
   }
 
@@ -1264,7 +1359,7 @@ class ApiService {
       deliveryStatus: string;
       activationLink?: string;
     }>(`/api/students/${id}/resend-invitation`, {
-      method: 'POST',
+      method: "POST",
     });
   }
 
@@ -1276,15 +1371,24 @@ class ApiService {
       successCount: number;
       failedCount: number;
       imported: any[];
-      failed: Array<{ rowNum: number; studentId: string; nameEnglish: string; email: string; error: string }>;
-    }>('/api/students/import', {
-      method: 'POST',
+      failed: Array<{
+        rowNum: number;
+        studentId: string;
+        nameEnglish: string;
+        email: string;
+        error: string;
+      }>;
+    }>("/api/students/import", {
+      method: "POST",
       body: JSON.stringify({ students }),
     });
   }
 
   // Student Self-Service Account Activation
-  async verifyActivationCredentials(data: { studentId: string; dateOfBirth: string }) {
+  async verifyActivationCredentials(data: {
+    studentId: string;
+    dateOfBirth: string;
+  }) {
     return this.request<{
       success: boolean;
       message: string;
@@ -1300,8 +1404,8 @@ class ApiService {
         department?: string;
         classGroup?: string;
       };
-    }>('/api/auth/activation/verify', {
-      method: 'POST',
+    }>("/api/auth/activation/verify", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -1316,8 +1420,8 @@ class ApiService {
       message: string;
       token: string;
       user: any;
-    }>('/api/auth/activation/create-password', {
-      method: 'POST',
+    }>("/api/auth/activation/create-password", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -1332,8 +1436,8 @@ class ApiService {
       message: string;
       token: string;
       user: any;
-    }>('/api/auth/complete-password-change', {
-      method: 'POST',
+    }>("/api/auth/complete-password-change", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -1355,14 +1459,18 @@ class ApiService {
     }>(`/api/auth/invitation/verify?token=${encodeURIComponent(token)}`);
   }
 
-  async activateAccount(data: { token: string; password: string; confirmPassword?: string }) {
+  async activateAccount(data: {
+    token: string;
+    password: string;
+    confirmPassword?: string;
+  }) {
     return this.request<{
       success: boolean;
       message: string;
       token: string;
       user: any;
-    }>('/api/auth/invitation/activate', {
-      method: 'POST',
+    }>("/api/auth/invitation/activate", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -1412,7 +1520,7 @@ class ApiService {
       }>;
       pendingLeaveRequestsCount?: number;
       activeAnnouncementsCount?: number;
-    }>('/api/attendance/overview');
+    }>("/api/attendance/overview");
   }
 
   // Student Attendance
@@ -1439,8 +1547,8 @@ class ApiService {
       history: Array<{
         id: string;
         sessionId: string;
-        status: 'PRESENT' | 'PERMISSION' | 'EXCUSED' | 'ABSENT';
-        displayCode: 'Pr' | 'P' | 'E' | 'A';
+        status: "PRESENT" | "PERMISSION" | "EXCUSED" | "ABSENT";
+        displayCode: "Pr" | "P" | "E" | "A";
         checkInTime?: string;
         method: string;
         receiptCode?: string;
@@ -1454,7 +1562,7 @@ class ApiService {
         lecturer?: string;
         room: string;
       }>;
-    }>('/api/attendance/my');
+    }>("/api/attendance/my");
   }
 
   // Permission & Excuse Requests
@@ -1467,12 +1575,12 @@ class ApiService {
     const qs = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== '') {
+        if (val !== undefined && val !== null && val !== "") {
           qs.append(key, String(val));
         }
       });
     }
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<{
       success: boolean;
       requests: LeaveRequestItem[];
@@ -1483,7 +1591,7 @@ class ApiService {
   async createLeaveRequest(data: {
     subjectId: string;
     sessionId?: string | null;
-    requestType: 'PERMISSION' | 'EXCUSED';
+    requestType: "PERMISSION" | "EXCUSED";
     targetDate: string;
     reason: string;
     attachmentUrl?: string | null;
@@ -1492,22 +1600,22 @@ class ApiService {
       success: boolean;
       message: string;
       request: LeaveRequestItem;
-    }>('/api/attendance/requests', {
-      method: 'POST',
+    }>("/api/attendance/requests", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
 
   async reviewLeaveRequest(
     id: string,
-    data: { decision: 'APPROVED' | 'REJECTED'; reviewNote?: string }
+    data: { decision: "APPROVED" | "REJECTED"; reviewNote?: string },
   ) {
     return this.request<{
       success: boolean;
       message: string;
       request: LeaveRequestItem;
     }>(`/api/attendance/requests/${id}/review`, {
-      method: 'PATCH',
+      method: "PATCH",
       body: JSON.stringify(data),
     });
   }
@@ -1517,7 +1625,7 @@ class ApiService {
       success: boolean;
       message: string;
     }>(`/api/attendance/requests/${id}`, {
-      method: 'DELETE',
+      method: "DELETE",
     });
   }
 
@@ -1531,12 +1639,12 @@ class ApiService {
     const qs = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== '') {
+        if (val !== undefined && val !== null && val !== "") {
           qs.append(key, String(val));
         }
       });
     }
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<{
       success: boolean;
       announcements: AnnouncementItem[];
@@ -1562,8 +1670,8 @@ class ApiService {
       message: string;
       announcement: AnnouncementItem;
       telegramSent?: boolean;
-    }>('/api/announcements', {
-      method: 'POST',
+    }>("/api/announcements", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -1579,14 +1687,14 @@ class ApiService {
       previousRoom?: string | null;
       newRoom?: string | null;
       isPinned?: boolean;
-    }
+    },
   ) {
     return this.request<{
       success: boolean;
       message: string;
       announcement: AnnouncementItem;
     }>(`/api/announcements/${id}`, {
-      method: 'PUT',
+      method: "PUT",
       body: JSON.stringify(data),
     });
   }
@@ -1597,7 +1705,7 @@ class ApiService {
       message: string;
       announcement: AnnouncementItem;
     }>(`/api/announcements/${id}/pin`, {
-      method: 'PATCH',
+      method: "PATCH",
     });
   }
 
@@ -1606,17 +1714,21 @@ class ApiService {
       success: boolean;
       message: string;
     }>(`/api/announcements/${id}`, {
-      method: 'DELETE',
+      method: "DELETE",
     });
   }
 
   // University Holidays & Exam Weeks Calendar
-  async getHolidays(params?: { semesterId?: string; upcomingOnly?: boolean; type?: HolidayType }) {
+  async getHolidays(params?: {
+    semesterId?: string;
+    upcomingOnly?: boolean;
+    type?: HolidayType;
+  }) {
     const qs = new URLSearchParams();
-    if (params?.semesterId) qs.append('semesterId', params.semesterId);
-    if (params?.upcomingOnly) qs.append('upcomingOnly', 'true');
-    if (params?.type) qs.append('type', params.type);
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    if (params?.semesterId) qs.append("semesterId", params.semesterId);
+    if (params?.upcomingOnly) qs.append("upcomingOnly", "true");
+    if (params?.type) qs.append("type", params.type);
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<{
       success: boolean;
       todayDate: string;
@@ -1637,8 +1749,8 @@ class ApiService {
       success: boolean;
       message: string;
       holiday: HolidayItem;
-    }>('/api/holidays', {
-      method: 'POST',
+    }>("/api/holidays", {
+      method: "POST",
       body: JSON.stringify(data),
     });
   }
@@ -1652,14 +1764,14 @@ class ApiService {
       endDate?: string;
       description?: string;
       semesterId?: string | null;
-    }
+    },
   ) {
     return this.request<{
       success: boolean;
       message: string;
       holiday: HolidayItem;
     }>(`/api/holidays/${id}`, {
-      method: 'PUT',
+      method: "PUT",
       body: JSON.stringify(data),
     });
   }
@@ -1669,7 +1781,7 @@ class ApiService {
       success: boolean;
       message: string;
     }>(`/api/holidays/${id}`, {
-      method: 'DELETE',
+      method: "DELETE",
     });
   }
 
@@ -1689,12 +1801,12 @@ class ApiService {
     const qs = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== '') {
+        if (val !== undefined && val !== null && val !== "") {
           qs.append(key, String(val));
         }
       });
     }
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const query = qs.toString() ? `?${qs.toString()}` : "";
 
     return this.request<{
       success: boolean;
@@ -1743,12 +1855,16 @@ class ApiService {
   }
 
   // Attendance Statistics (Backend Aggregations & Trends)
-  async getAttendanceStatistics(params?: { semesterId?: string; subjectId?: string; studentId?: string }) {
+  async getAttendanceStatistics(params?: {
+    semesterId?: string;
+    subjectId?: string;
+    studentId?: string;
+  }) {
     const qs = new URLSearchParams();
-    if (params?.semesterId) qs.set('semesterId', params.semesterId);
-    if (params?.subjectId) qs.set('subjectId', params.subjectId);
-    if (params?.studentId) qs.set('studentId', params.studentId);
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    if (params?.semesterId) qs.set("semesterId", params.semesterId);
+    if (params?.subjectId) qs.set("subjectId", params.subjectId);
+    if (params?.studentId) qs.set("studentId", params.studentId);
+    const query = qs.toString() ? `?${qs.toString()}` : "";
 
     return this.request<{
       success: boolean;
@@ -1810,11 +1926,14 @@ class ApiService {
   }
 
   // Low Attendance Alerts (Configurable Threshold)
-  async getLowAttendanceAlerts(params?: { threshold?: number; semesterId?: string }) {
+  async getLowAttendanceAlerts(params?: {
+    threshold?: number;
+    semesterId?: string;
+  }) {
     const qs = new URLSearchParams();
-    if (params?.threshold) qs.set('threshold', String(params.threshold));
-    if (params?.semesterId) qs.set('semesterId', params.semesterId);
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    if (params?.threshold) qs.set("threshold", String(params.threshold));
+    if (params?.semesterId) qs.set("semesterId", params.semesterId);
+    const query = qs.toString() ? `?${qs.toString()}` : "";
 
     return this.request<{
       success: boolean;
@@ -1835,7 +1954,7 @@ class ApiService {
         absentCount: number;
         attendanceRate: number;
         threshold: number;
-        alertLevel: 'DISCIPLINARY' | 'WARNING';
+        alertLevel: "DISCIPLINARY" | "WARNING";
         alertTitle: string;
         guidance: string;
         subjectIssues: Array<{
@@ -1864,12 +1983,12 @@ class ApiService {
     const qs = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== '') {
+        if (val !== undefined && val !== null && val !== "") {
           qs.append(key, String(val));
         }
       });
     }
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const query = qs.toString() ? `?${qs.toString()}` : "";
 
     return this.request<{
       success: boolean;
@@ -1902,7 +2021,7 @@ class ApiService {
 
   // Export Matrix Data
   async getMatrixData(semesterId?: string) {
-    const q = semesterId ? `?semesterId=${semesterId}` : '';
+    const q = semesterId ? `?semesterId=${semesterId}` : "";
     return this.request<{
       success: boolean;
       sessionHeaders?: Array<{ id: string; label: string }>;
@@ -1974,28 +2093,33 @@ class ApiService {
     const qs = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== '') {
+        if (val !== undefined && val !== null && val !== "") {
           qs.append(key, String(val));
         }
       });
     }
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<any>(`/api/reports/attendance${query}`);
   }
 
   // Generic authenticated file download (works across Chrome, Safari/iOS, Firefox, Edge)
-  async downloadAuthenticatedFile(endpoint: string, fallbackFilename: string): Promise<void> {
+  async downloadAuthenticatedFile(
+    endpoint: string,
+    fallbackFilename: string,
+  ): Promise<void> {
     const res = await fetch(endpoint, {
-      method: 'GET',
+      method: "GET",
       headers: this.getHeaders(),
     });
 
     if (!res.ok) {
       const errJson = await res.json().catch(() => ({}));
-      throw new Error(errJson.message || `Export failed with status ${res.status}`);
+      throw new Error(
+        errJson.message || `Export failed with status ${res.status}`,
+      );
     }
 
-    const disposition = res.headers.get('content-disposition');
+    const disposition = res.headers.get("content-disposition");
     let filename = fallbackFilename;
     if (disposition) {
       const match = disposition.match(/filename="?([^";]+)"?/i);
@@ -2006,10 +2130,10 @@ class ApiService {
 
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
     a.download = filename;
-    a.style.display = 'none';
+    a.style.display = "none";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -2020,26 +2144,26 @@ class ApiService {
 
   // Student Attendance Report File Download (Excel, PDF, CSV)
   async downloadStudentAttendanceReport(
-    format: 'excel' | 'pdf' | 'csv',
+    format: "excel" | "pdf" | "csv",
     params?: {
       academicYear?: string;
       semesterId?: string;
       subjectId?: string;
       startDate?: string;
       endDate?: string;
-    }
+    },
   ): Promise<void> {
     const qs = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== '') {
+        if (val !== undefined && val !== null && val !== "") {
           qs.append(key, String(val));
         }
       });
     }
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     const endpoint = `/api/reports/attendance/export/${format}${query}`;
-    const fallback = `Attendance_Report.${format === 'excel' ? 'xlsx' : format}`;
+    const fallback = `Attendance_Report.${format === "excel" ? "xlsx" : format}`;
     return this.downloadAuthenticatedFile(endpoint, fallback);
   }
 
@@ -2054,37 +2178,37 @@ class ApiService {
     const qs = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== '') {
+        if (val !== undefined && val !== null && val !== "") {
           qs.append(key, String(val));
         }
       });
     }
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     return this.request<any>(`/api/reports/combined${query}`);
   }
 
   // Full Semester Combined Attendance Report Download (Landscape Excel / PDF)
   async downloadCombinedSemesterReport(
-    format: 'excel' | 'pdf',
+    format: "excel" | "pdf",
     params?: {
       academicYear?: string;
       semesterId?: string;
       startDate?: string;
       endDate?: string;
       subjectIds?: string;
-    }
+    },
   ): Promise<void> {
     const qs = new URLSearchParams();
     if (params) {
       Object.entries(params).forEach(([key, val]) => {
-        if (val !== undefined && val !== null && val !== '') {
+        if (val !== undefined && val !== null && val !== "") {
           qs.append(key, String(val));
         }
       });
     }
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     const endpoint = `/api/reports/combined/export/${format}${query}`;
-    const fallback = `Combined_Attendance_Report.${format === 'excel' ? 'xlsx' : 'pdf'}`;
+    const fallback = `Combined_Attendance_Report.${format === "excel" ? "xlsx" : "pdf"}`;
     return this.downloadAuthenticatedFile(endpoint, fallback);
   }
 
@@ -2110,7 +2234,7 @@ class ApiService {
         updatedAt: string | null;
         updatedByName: string | null;
       };
-    }>('/api/telegram/status');
+    }>("/api/telegram/status");
   }
 
   async discoverTelegramChats() {
@@ -2124,7 +2248,7 @@ class ApiService {
         title: string;
         username: string | null;
       }>;
-    }>('/api/telegram/discover-chats');
+    }>("/api/telegram/discover-chats");
   }
 
   async updateTelegramSettings(settings: {
@@ -2154,8 +2278,8 @@ class ApiService {
         updatedAt: string | null;
         updatedByName: string | null;
       };
-    }>('/api/telegram/settings', {
-      method: 'PUT',
+    }>("/api/telegram/settings", {
+      method: "PUT",
       body: JSON.stringify(settings),
     });
   }
@@ -2165,7 +2289,7 @@ class ApiService {
       success: boolean;
       message: string;
       messageId?: number | null;
-    }>('/api/telegram/test', { method: 'POST' });
+    }>("/api/telegram/test", { method: "POST" });
   }
 
   async sendTelegramBroadcast(payload: { title: string; message: string }) {
@@ -2173,8 +2297,8 @@ class ApiService {
       success: boolean;
       message: string;
       messageId?: number | null;
-    }>('/api/telegram/broadcast', {
-      method: 'POST',
+    }>("/api/telegram/broadcast", {
+      method: "POST",
       body: JSON.stringify(payload),
     });
   }

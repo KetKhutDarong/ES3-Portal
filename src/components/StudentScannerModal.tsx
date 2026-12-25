@@ -27,6 +27,8 @@ import {
   getOrCreateDeviceId,
   getCurrentLocationSafe,
   queryGeolocationPermissionState,
+  getGpsErrorMessage,
+  GpsErrorCode,
   GpsLocationPayload,
 } from "../utils/deviceId.js";
 
@@ -69,9 +71,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
   const [gpsStatus, setGpsStatus] = useState<
     "idle" | "checking" | "granted" | "denied" | "unavailable"
   >("idle");
-  const [gpsErrorCode, setGpsErrorCode] = useState<
-    "DENIED" | "TIMEOUT" | "POSITION_UNAVAILABLE" | "UNAVAILABLE" | null
-  >(null);
+  const [gpsErrorCode, setGpsErrorCode] = useState<GpsErrorCode | null>(null);
   const [gpsSkippedForFlag, setGpsSkippedForFlag] = useState<boolean>(false);
   const [cachedLocation, setCachedLocation] =
     useState<GpsLocationPayload | null>(null);
@@ -124,7 +124,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
 
     const code = res.error || "POSITION_UNAVAILABLE";
     setGpsErrorCode(code);
-    if (code === "UNAVAILABLE") {
+    if (code === "UNAVAILABLE" || code === "INSECURE_CONTEXT") {
       setGpsStatus("unavailable");
     } else {
       setGpsStatus("denied");
@@ -628,8 +628,8 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
                             <span>
                               {flag.code === "GPS_UNAVAILABLE"
                                 ? tr(
-                                    'Location was not shared. Next time, turn on Location Services and tap "Allow" when your browser asks (iPhone: Settings → Privacy → Location Services → Safari).',
-                                    "ទីតាំងមិនត្រូវបានចែករំលែកទេ។ លើកក្រោយ សូមបើក Location Services ហើយចុច «Allow» ពេល Browser សួរ (iPhone: Settings → Privacy → Location Services → Safari)។",
+                                    'Location was not shared. Next time, open in Safari (iPhone) or Chrome (Android), turn on Location Services & Wi-Fi, and tap "Allow" when asked.',
+                                    "ទីតាំងមិនត្រូវបានចែករំលែកទេ។ លើកក្រោយ សូមបើកក្នុង Safari (iPhone) ឬ Chrome (Android) បើក Location Services និង Wi-Fi ហើយចុច «Allow» ពេល Browser សួរ។",
                                   )
                                 : flag.label}
                             </span>
@@ -701,44 +701,51 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
               />
 
               {pendingGpsSession?.gpsCheckEnabled && (
-                <div
-                  className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 text-left ${
-                    gpsStatus === "granted"
-                      ? "bg-[#00C896]/10 border-[#00C896]/30 text-[#6EE7B7]"
-                      : "bg-[#3B82F6]/10 border-[#3B82F6]/30 text-[#93C5FD]"
-                  }`}
-                >
-                  <div className="flex items-start gap-2">
-                    <MapPin
-                      className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                        gpsStatus === "granted"
-                          ? "text-[#00C896]"
-                          : "text-[#3B82F6]"
-                      }`}
-                    />
-                    <span>
-                      {gpsStatus === "granted"
-                        ? tr(
-                            `Location ready${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}.`,
-                            `ទីតាំងរួចរាល់${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}។`,
-                          )
-                        : tr(
-                            "GPS classroom check is ON. Allow Location before confirming.",
-                            "វគ្គនេះបើកផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមអនុញ្ញាតទីតាំងមុនបញ្ជាក់។",
-                          )}
-                    </span>
+                <div className="space-y-1.5">
+                  <div
+                    className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 text-left ${
+                      gpsStatus === "granted"
+                        ? "bg-[#00C896]/10 border-[#00C896]/30 text-[#6EE7B7]"
+                        : "bg-[#3B82F6]/10 border-[#3B82F6]/30 text-[#93C5FD]"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <MapPin
+                        className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                          gpsStatus === "granted"
+                            ? "text-[#00C896]"
+                            : "text-[#3B82F6]"
+                        }`}
+                      />
+                      <span>
+                        {gpsStatus === "granted"
+                          ? tr(
+                              `Location ready${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}.`,
+                              `ទីតាំងរួចរាល់${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}។`,
+                            )
+                          : tr(
+                              "GPS classroom check is ON. Allow Location before confirming.",
+                              "វគ្គនេះបើកផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមអនុញ្ញាតទីតាំងមុនបញ្ជាក់។",
+                            )}
+                      </span>
+                    </div>
+                    {gpsStatus !== "granted" && (
+                      <button
+                        type="button"
+                        onClick={() => void requestLocationAccess(true)}
+                        disabled={gpsStatus === "checking"}
+                        className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold cursor-pointer disabled:opacity-60"
+                      >
+                        {gpsStatus === "checking"
+                          ? tr("Asking...", "កំពុងសួរ...")
+                          : tr("Allow", "អនុញ្ញាត")}
+                      </button>
+                    )}
                   </div>
-                  {gpsStatus !== "granted" && (
-                    <button
-                      type="button"
-                      onClick={() => void requestLocationAccess(true)}
-                      disabled={gpsStatus === "checking"}
-                      className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold cursor-pointer disabled:opacity-60"
-                    >
-                      {gpsStatus === "checking"
-                        ? tr("Asking...", "កំពុងសួរ...")
-                        : tr("Allow", "អនុញ្ញាត")}
-                    </button>
+                  {(gpsStatus === "denied" || gpsStatus === "unavailable") && (
+                    <div className="p-2.5 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-[11px] text-[#FCD34D] text-left leading-relaxed">
+                      {getGpsErrorMessage(gpsErrorCode, tr)}
+                    </div>
                   )}
                 </div>
               )}
@@ -856,15 +863,7 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
                       {(gpsStatus === "denied" ||
                         gpsStatus === "unavailable") && (
                         <div className="p-2.5 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-[11px] text-[#FCD34D] text-left leading-relaxed">
-                          {gpsErrorCode === "TIMEOUT"
-                            ? tr(
-                                "Could not get your GPS location yet. Make sure Location Services is on and try again.",
-                                "មិនទាន់អាចចាប់ទីតាំង GPS បានទេ។ សូមពិនិត្យមើលថាបានបើក Location Services ហើយព្យាយាមម្តងទៀត។",
-                              )
-                            : tr(
-                                "Location is blocked or off. Enable it in phone/browser settings (iPhone: Settings → Privacy → Location Services → Safari; Android: lock icon → Permissions → Location).",
-                                "សិទ្ធិទីតាំងត្រូវបានបិទ។ សូមបើកវាក្នុងការកំណត់ទូរស័ព្ទ (iPhone: Settings → Privacy → Location Services → Safari; Android: រូបសោ → Permissions → Location)។",
-                              )}
+                          {getGpsErrorMessage(gpsErrorCode, tr)}
                         </div>
                       )}
 
@@ -1058,44 +1057,52 @@ export const StudentScannerModal: React.FC<StudentScannerModalProps> = ({
                   </div>
 
                   {selectedCodeSession?.gpsCheckEnabled && (
-                    <div
-                      className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 text-left ${
-                        gpsStatus === "granted"
-                          ? "bg-[#00C896]/10 border-[#00C896]/30 text-[#6EE7B7]"
-                          : "bg-[#3B82F6]/10 border-[#3B82F6]/30 text-[#93C5FD]"
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        <MapPin
-                          className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                            gpsStatus === "granted"
-                              ? "text-[#00C896]"
-                              : "text-[#3B82F6]"
-                          }`}
-                        />
-                        <span>
-                          {gpsStatus === "granted"
-                            ? tr(
-                                `Location ready${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}.`,
-                                `ទីតាំងរួចរាល់${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}។`,
-                              )
-                            : tr(
-                                "GPS classroom check is ON. Allow Location before submitting.",
-                                "វគ្គនេះបើកផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមអនុញ្ញាតទីតាំងមុនបញ្ជូន។",
-                              )}
-                        </span>
+                    <div className="space-y-1.5">
+                      <div
+                        className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 text-left ${
+                          gpsStatus === "granted"
+                            ? "bg-[#00C896]/10 border-[#00C896]/30 text-[#6EE7B7]"
+                            : "bg-[#3B82F6]/10 border-[#3B82F6]/30 text-[#93C5FD]"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          <MapPin
+                            className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                              gpsStatus === "granted"
+                                ? "text-[#00C896]"
+                                : "text-[#3B82F6]"
+                            }`}
+                          />
+                          <span>
+                            {gpsStatus === "granted"
+                              ? tr(
+                                  `Location ready${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}.`,
+                                  `ទីតាំងរួចរាល់${cachedLocation?.accuracyMeters ? ` (±${cachedLocation.accuracyMeters}m)` : ""}។`,
+                                )
+                              : tr(
+                                  "GPS classroom check is ON. Allow Location before submitting.",
+                                  "វគ្គនេះបើកផ្ទៀងផ្ទាត់ទីតាំង GPS។ សូមអនុញ្ញាតទីតាំងមុនបញ្ជូន។",
+                                )}
+                          </span>
+                        </div>
+                        {gpsStatus !== "granted" && (
+                          <button
+                            type="button"
+                            onClick={() => void requestLocationAccess(true)}
+                            disabled={gpsStatus === "checking"}
+                            className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold cursor-pointer disabled:opacity-60"
+                          >
+                            {gpsStatus === "checking"
+                              ? tr("Asking...", "កំពុងសួរ...")
+                              : tr("Allow", "អនុញ្ញាត")}
+                          </button>
+                        )}
                       </div>
-                      {gpsStatus !== "granted" && (
-                        <button
-                          type="button"
-                          onClick={() => void requestLocationAccess(true)}
-                          disabled={gpsStatus === "checking"}
-                          className="shrink-0 px-2.5 py-1 rounded-lg bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold cursor-pointer disabled:opacity-60"
-                        >
-                          {gpsStatus === "checking"
-                            ? tr("Asking...", "កំពុងសួរ...")
-                            : tr("Allow", "អនុញ្ញាត")}
-                        </button>
+                      {(gpsStatus === "denied" ||
+                        gpsStatus === "unavailable") && (
+                        <div className="p-2.5 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-[11px] text-[#FCD34D] text-left leading-relaxed">
+                          {getGpsErrorMessage(gpsErrorCode, tr)}
+                        </div>
                       )}
                     </div>
                   )}

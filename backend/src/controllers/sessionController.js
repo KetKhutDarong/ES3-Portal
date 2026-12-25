@@ -1604,7 +1604,7 @@ export async function studentCheckin(req, res) {
 export async function manualOverride(req, res) {
   try {
     const sessionId = req.params.id;
-    const { studentId, status, notes, reason } = req.body;
+    const { studentId, status, notes, reason, applyToLinked } = req.body;
 
     if (!studentId || !status) {
       return res.status(400).json({
@@ -1630,7 +1630,10 @@ export async function manualOverride(req, res) {
       });
     }
 
-    const session = db.findSessionById(sessionId);
+    let session = db.findSessionById(sessionId);
+    if (!session) {
+      session = await db.refreshSessionFromMongo(sessionId);
+    }
     if (!session) {
       return res
         .status(404)
@@ -1651,6 +1654,7 @@ export async function manualOverride(req, res) {
         .json({ success: false, message: "Student not found." });
     }
 
+    const nowIso = new Date().toISOString();
     const existing = db.findRecord(sessionId, studentId);
     const previousStatus = existing ? existing.status : "UNMARKED";
 
@@ -1661,10 +1665,10 @@ export async function manualOverride(req, res) {
       status,
       method: "MANUAL_MONITOR",
       notes: cleanReason,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nowIso,
       checkInTime:
         status === ATTENDANCE_STATUS.PRESENT
-          ? existing?.checkInTime || new Date().toISOString()
+          ? existing?.checkInTime || nowIso
           : undefined,
     };
 
@@ -1681,16 +1685,258 @@ export async function manualOverride(req, res) {
       changedById: req.user.id,
       changedByName: getActorLabel(req.user),
       reason: cleanReason,
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
     };
 
     db.addAuditLog(auditLog);
 
+    // Optional: also mirror this manual correction to linked sibling session(s) (P1 <-> P2)
+    let linkedUpdatedCount = 0;
+    const syncedLabels = [];
+    if (
+      applyToLinked &&
+      Array.isArray(session.linkedSessionIds) &&
+      session.linkedSessionIds.length > 0
+    ) {
+      const sourceLabel = session.lectureNumber || "paired session";
+      for (const linkedId of session.linkedSessionIds) {
+        let linked = db.findSessionById(linkedId);
+        if (!linked) {
+          linked = await db.refreshSessionFromMongo(linkedId);
+        }
+        if (!linked || linked.status === "CANCELLED") continue;
+
+        const linkedExisting = db.findRecord(linked.id, studentId);
+        const linkedPrev = linkedExisting ? linkedExisting.status : "UNMARKED";
+        const linkedReason = `${cleanReason} (Synced from ${sourceLabel})`;
+
+        const linkedRecord = {
+          id: linkedExisting
+            ? linkedExisting.id
+            : `rec-${linked.id}-${studentId}`,
+          sessionId: linked.id,
+          studentId,
+          status,
+          method: "MANUAL_MONITOR",
+          notes: linkedReason,
+          updatedAt: nowIso,
+          checkInTime:
+            status === ATTENDANCE_STATUS.PRESENT
+              ? linkedExisting?.checkInTime ||
+                updatedRecord.checkInTime ||
+                nowIso
+              : undefined,
+        };
+        db.setAttendanceRecord(linkedRecord);
+
+        db.addAuditLog({
+          id: `aud-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          sessionId: linked.id,
+          studentId,
+          studentName: student.name,
+          previousStatus: linkedPrev,
+          newStatus: status,
+          changedById: req.user.id,
+          changedByName: getActorLabel(req.user),
+          reason: linkedReason,
+          timestamp: nowIso,
+        });
+
+        linkedUpdatedCount++;
+        syncedLabels.push(linked.lectureNumber || "partner session");
+      }
+    }
+
+    await db.flush();
+
+    const syncSuffix =
+      linkedUpdatedCount > 0 ? ` Also updated ${syncedLabels.join(", ")}.` : "";
+
     res.json({
       success: true,
-      message: `Attendance updated to ${STATUS_CODE_MAP[status]} (${status}).`,
+      message: `Attendance updated to ${STATUS_CODE_MAP[status]} (${status}).${syncSuffix}`,
       record: updatedRecord,
       auditLog,
+      linkedUpdatedCount,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+export async function copyAttendanceToLinked(req, res) {
+  try {
+    const sourceSessionId = req.params.id;
+    const { targetSessionId, reason } = req.body || {};
+
+    let source = db.findSessionById(sourceSessionId);
+    if (!source) {
+      source = await db.refreshSessionFromMongo(sourceSessionId);
+    }
+    if (!source) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Source session not found." });
+    }
+    if (source.status === "CANCELLED") {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot copy attendance from a cancelled (No Class) session.",
+      });
+    }
+
+    const linkedIds = Array.isArray(source.linkedSessionIds)
+      ? source.linkedSessionIds
+      : [];
+    if (linkedIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "This session has no linked partner session (P1/P2).",
+      });
+    }
+
+    const resolvedTargetId = targetSessionId || linkedIds[0];
+    if (!linkedIds.includes(resolvedTargetId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Target session is not linked to this session.",
+      });
+    }
+
+    let target = db.findSessionById(resolvedTargetId);
+    if (!target) {
+      target = await db.refreshSessionFromMongo(resolvedTargetId);
+    }
+    if (!target) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Linked target session not found." });
+    }
+    if (target.status === "CANCELLED") {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot copy attendance to a cancelled (No Class) session.",
+      });
+    }
+    if (target.subjectId !== source.subjectId) {
+      return res.status(400).json({
+        success: false,
+        message: "Linked sessions must belong to the same subject.",
+      });
+    }
+
+    const sourceLabel = source.lectureNumber || "source session";
+    const targetLabel = target.lectureNumber || "partner session";
+    const customReason = String(reason || "").trim();
+    const auditReason = customReason
+      ? `Copied from ${sourceLabel} to ${targetLabel}: ${customReason}`
+      : `Copied attendance from ${sourceLabel} to ${targetLabel}`;
+
+    const sourceRecords = db.getRecordsBySession(source.id);
+    if (sourceRecords.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: `No attendance records found in ${sourceLabel} to copy.`,
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const allUsers = db.getUsers();
+    const userNameMap = new Map(
+      allUsers.map((u) => [u.id, u.name || u.nameEnglish || u.id]),
+    );
+    const actorLabel = getActorLabel(req.user);
+
+    let copiedCount = 0;
+    let unchangedCount = 0;
+
+    for (const srcRec of sourceRecords) {
+      const existingTarget = db.findRecord(target.id, srcRec.studentId);
+      const prevStatus = existingTarget ? existingTarget.status : "UNMARKED";
+
+      if (prevStatus === srcRec.status) {
+        unchangedCount++;
+        continue;
+      }
+
+      const copiedRec = {
+        id: existingTarget
+          ? existingTarget.id
+          : `rec-${target.id}-${srcRec.studentId}`,
+        sessionId: target.id,
+        studentId: srcRec.studentId,
+        status: srcRec.status,
+        method: srcRec.method || "MANUAL_MONITOR",
+        notes: srcRec.notes
+          ? `${srcRec.notes} (Copied from ${sourceLabel})`
+          : `Copied from ${sourceLabel}`,
+        updatedAt: nowIso,
+        checkInTime:
+          srcRec.status === ATTENDANCE_STATUS.PRESENT
+            ? srcRec.checkInTime || existingTarget?.checkInTime || nowIso
+            : undefined,
+        ...(srcRec.status === ATTENDANCE_STATUS.PRESENT
+          ? {
+              deviceHash: srcRec.deviceHash || undefined,
+              deviceTag: srcRec.deviceTag || undefined,
+              ipHash: srcRec.ipHash || undefined,
+              distanceMeters:
+                typeof srcRec.distanceMeters === "number"
+                  ? srcRec.distanceMeters
+                  : undefined,
+              gpsAccuracyMeters:
+                typeof srcRec.gpsAccuracyMeters === "number"
+                  ? srcRec.gpsAccuracyMeters
+                  : undefined,
+              reviewStatus: srcRec.reviewStatus || "CLEAR",
+              antiProxyFlags: Array.isArray(srcRec.antiProxyFlags)
+                ? srcRec.antiProxyFlags
+                : [],
+            }
+          : {
+              reviewStatus: "CLEAR",
+              antiProxyFlags: [],
+            }),
+      };
+
+      if (copiedRec.status === ATTENDANCE_STATUS.PRESENT) {
+        copiedRec.receiptCode = computeReceiptCode(copiedRec);
+      }
+
+      db.setAttendanceRecord(copiedRec);
+
+      db.addAuditLog({
+        id: `aud-${Date.now()}-${copiedCount}-${Math.floor(Math.random() * 1000)}`,
+        sessionId: target.id,
+        studentId: srcRec.studentId,
+        studentName: userNameMap.get(srcRec.studentId) || "Unknown Student",
+        previousStatus: prevStatus,
+        newStatus: srcRec.status,
+        changedById: req.user.id,
+        changedByName: actorLabel,
+        reason: auditReason,
+        timestamp: nowIso,
+      });
+
+      copiedCount++;
+    }
+
+    await db.flush();
+
+    res.json({
+      success: true,
+      message:
+        copiedCount > 0
+          ? `Copied ${copiedCount} student update(s) from ${sourceLabel} to ${targetLabel}${
+              unchangedCount > 0 ? ` (${unchangedCount} already matched)` : ""
+            }.`
+          : `${targetLabel} already matches ${sourceLabel} — no changes needed.`,
+      copiedCount,
+      unchangedCount,
+      sourceSessionId: source.id,
+      targetSessionId: target.id,
+      sourceLabel,
+      targetLabel,
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
